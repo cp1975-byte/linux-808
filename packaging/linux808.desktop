@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=LINUX-808
+GenericName=Rhythm Composer
+Comment=808-style drum machine (stand-alone; the VST3 and CLAP plug-ins are installed too)
+Exec=linux808
+Icon=linux808
+Terminal=false
+Categories=AudioVideo;Audio;Midi;
+Keywords=drum;machine;808;beat;sequencer;

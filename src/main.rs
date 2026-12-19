@@ -1,0 +1,150 @@
+//! LINUX-808 stand-alone app (the same engine and panel as the plug-in).
+
+mod audio;
+
+use eframe::egui;
+use linux808::engine::{Engine, Song};
+use linux808::ui::{self, Host, View};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+fn save_path() -> PathBuf {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+        .unwrap_or_else(|| PathBuf::from("."));
+    base.join("linux808").join("song.json")
+}
+
+fn load_song() -> Option<Song> {
+    serde_json::from_str(&std::fs::read_to_string(save_path()).ok()?).ok()
+}
+
+fn save_song(song: &Song) {
+    let p = save_path();
+    if let Some(dir) = p.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Ok(text) = serde_json::to_string(song) {
+        let _ = std::fs::write(p, text);
+    }
+}
+
+struct App {
+    engine: Arc<Mutex<Engine>>,
+    view: View,
+    sound: Option<&'static str>,
+    screenshot: Option<PathBuf>,
+    frame: u32,
+    shot_requested: bool,
+}
+
+impl App {
+    fn handle_screenshot(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.screenshot.clone() else { return };
+        ctx.request_repaint();
+        self.frame += 1;
+        if self.frame >= 120 && !self.shot_requested {
+            self.shot_requested = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
+        }
+        let shot = ctx.input(|i| {
+            i.events.iter().find_map(|e| match e {
+                egui::Event::Screenshot { image, .. } => Some(image.clone()),
+                _ => None,
+            })
+        });
+        if let Some(img) = shot {
+            let [w, h] = img.size;
+            let bytes: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_array()).collect();
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            if let Some(buf) = image::RgbaImage::from_raw(w as u32, h as u32, bytes) {
+                if let Err(e) = buf.save(&path) {
+                    eprintln!("could not save the picture: {e}");
+                }
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        if self.frame > 1200 {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.handle_screenshot(ctx);
+        ui::draw(ctx, &self.engine, &mut self.view, Host::Standalone { sound: self.sound });
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if self.screenshot.is_none() {
+            if let Ok(e) = self.engine.lock() {
+                save_song(&e.song);
+            }
+        }
+    }
+}
+
+fn main() -> eframe::Result<()> {
+    let args: Vec<String> = std::env::args().collect();
+    let open_edit = args.iter().any(|a| a == "--edit");
+    let open_list = args.iter().any(|a| a == "--list");
+    let open_panel = args.iter().any(|a| a == "--panel");
+    let open_options = args.iter().any(|a| a == "--options");
+    let ab = args.iter().any(|a| a == "--ab");
+    let compact = args.iter().any(|a| a == "--compact");
+    let screenshot = args.iter().position(|a| a == "--screenshot").and_then(|i| args.get(i + 1)).map(PathBuf::from);
+
+    // A check run always starts from the built-in patterns and never touches saved work.
+    let mut song = if screenshot.is_some() { Song::default() } else { load_song().unwrap_or_default() };
+    song.daw_lock = false;
+    if ab {
+        song.patterns[song.pattern].ab = true;
+    }
+    if compact {
+        song.options.compact = true;
+    }
+    // --bank <name>: start with one of the original's banks (for checks)
+    if let Some(name) = args.iter().position(|a| a == "--bank").and_then(|i| args.get(i + 1)) {
+        if let Some(i) = linux808::engine::FACTORY_BANKS.iter().position(|(n, _)| n.eq_ignore_ascii_case(name)) {
+            song.load_factory_bank(i);
+        }
+    }
+    let engine = Arc::new(Mutex::new(Engine::new(song, audio::SAMPLE_RATE)));
+    let sound = audio::start(engine.clone());
+
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("LINUX-808 — Analog Rhythm Machine")
+        .with_inner_size([1200.0, (if open_edit { 1214.0 } else { 940.0 } - if compact { 118.0 + if open_edit { 0.0 } else { 48.0 } } else { 0.0 }) * 0.75])
+        .with_min_inner_size([800.0, 470.0]);
+    if screenshot.is_some() {
+        viewport = viewport.with_active(false);
+        #[cfg(target_os = "windows")]
+        {
+            viewport = viewport.with_window_level(egui::WindowLevel::AlwaysOnBottom);
+        }
+    }
+    let options = eframe::NativeOptions { viewport, ..Default::default() };
+    eframe::run_native(
+        "LINUX-808",
+        options,
+        Box::new(move |cc| {
+            let mut style = (*cc.egui_ctx.style()).clone();
+            style.visuals = egui::Visuals::dark();
+            cc.egui_ctx.set_style(style);
+            let mut view = View::default();
+            view.edit_open = open_edit;
+            view.panel_view = open_panel;
+            if open_list {
+                view.open_list();
+            }
+            if open_options {
+                view.open_options();
+            }
+            Ok(Box::new(App { engine, view, sound, screenshot, frame: 0, shot_requested: false }))
+        }),
+    )
+}

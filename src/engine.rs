@@ -1,0 +1,1403 @@
+//! Pattern memory, the step sequencer and the mixer (see MECHANICS.md).
+
+use crate::synth::{soft_limit, Inst, Voice, VoiceParams, INSTRUMENTS};
+use serde::{Deserialize, Serialize};
+
+pub const STEPS: usize = 16;
+pub const INSTS: usize = 11;
+/// Track index of TOTAL ACCENT (tracks 0..11 are the instruments).
+pub const ACCENT: usize = 11;
+pub const TRACKS: usize = 12;
+pub const VARS: usize = 8;
+/// Pattern memory: the original's 32 preset patterns, then 3 of ours, then empty slots.
+pub const PATTERNS: usize = 64;
+/// Kit memory: the original's 10 preset kits, then 8 of ours, then empty slots
+/// (64, so every one of the original's banks fits: the largest has 33 kits).
+pub const KITS: usize = 64;
+/// Where our own demo patterns start (after the original's presets).
+pub const DEMO_START: usize = if cfg!(feature = "original-banks") { 32 } else { 0 };
+pub const TEMPO_MIN: f32 = 30.0;
+pub const TEMPO_MAX: f32 = 300.0;
+
+/// GAIN above the centre: largest drive (dB) and the level the drive saturates towards.
+pub const DRIVE_MAX_DB: f32 = 18.0;
+pub const DRIVE_CEIL: f32 = 1.5;
+
+/// Level of a weak beat compared with a normal step.
+pub const WEAK_LEVEL: f32 = 0.5;
+/// Largest swing delay of an off-beat step, as a fraction of a step, at full shuffle.
+pub const SHUFFLE_MAX: f64 = 1.0 / 3.0;
+
+#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize, Debug)]
+pub struct Step {
+    pub on: bool,
+    pub weak: bool,
+    pub flam: bool,
+    /// 0 = none, otherwise 2 (duplets), 3 (triplets) or 4 (quadruplets) hits in the step.
+    pub sub: u8,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct Track {
+    pub steps: Vec<Step>,
+    /// LAST STEP: 1..=16.
+    pub last: usize,
+}
+
+impl Default for Track {
+    fn default() -> Self {
+        Self { steps: vec![Step::default(); STEPS], last: STEPS }
+    }
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct Variation {
+    pub tracks: Vec<Track>, // [TRACKS]
+}
+
+impl Variation {
+    pub fn new() -> Self {
+        Self { tracks: vec![Track::default(); TRACKS] }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
+pub enum Scale {
+    Sixteenth,
+    EighthTriplet,
+    ThirtySecond,
+    SixteenthTriplet,
+}
+
+impl Scale {
+    pub const ALL: [Scale; 4] = [Scale::Sixteenth, Scale::EighthTriplet, Scale::ThirtySecond, Scale::SixteenthTriplet];
+    pub fn steps_per_beat(self) -> f64 {
+        match self {
+            Scale::Sixteenth => 4.0,
+            Scale::EighthTriplet => 3.0,
+            Scale::ThirtySecond => 8.0,
+            Scale::SixteenthTriplet => 6.0,
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Scale::Sixteenth => "1/16",
+            Scale::EighthTriplet => "1/8 T",
+            Scale::ThirtySecond => "1/32",
+            Scale::SixteenthTriplet => "1/16 T",
+        }
+    }
+    pub fn next(self) -> Self {
+        let i = Self::ALL.iter().position(|s| *s == self).unwrap_or(0);
+        Self::ALL[(i + 1) % 4]
+    }
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pattern {
+    pub name: String,
+    pub vars: Vec<Variation>, // [VARS]
+    pub scale: Scale,
+    /// FLAM TYPE 1..=9: type 1 = 0 ms, types 2–9 = 20–48 ms in 4 ms steps.
+    pub flam_type: u8,
+    /// Per-instrument shuffle amount 0..1 (multiplied by the main SHUFFLE knob).
+    pub inst_shuffle: Vec<f32>, // [INSTS]
+    /// AB mode (as on the hardware TR-808): variations play in pairs A+B, C+D, E+F, G+H,
+    /// one 32-step sequence edited in one grid.
+    #[serde(default)]
+    pub ab: bool,
+    /// Preset patterns carry the tempo and swing they were made with; picking the pattern sets them.
+    #[serde(default)]
+    pub tempo: Option<f32>,
+    #[serde(default)]
+    pub shuffle: Option<f32>,
+    /// ACCENT level stored with the pattern (the original keeps its AC LEVEL knob in the pattern).
+    #[serde(default)]
+    pub accent: Option<f32>,
+}
+
+impl Pattern {
+    pub fn new(name: &str) -> Self {
+        Self {
+            name: name.to_string(),
+            vars: (0..VARS).map(|_| Variation::new()).collect(),
+            scale: Scale::Sixteenth,
+            flam_type: 3,
+            inst_shuffle: vec![1.0; INSTS],
+            ab: false,
+            tempo: None,
+            shuffle: None,
+            accent: None,
+        }
+    }
+    pub fn flam_ms(&self) -> f32 {
+        if self.flam_type <= 1 { 0.0 } else { 20.0 + (self.flam_type.min(9) as f32 - 2.0) * 4.0 }
+    }
+}
+
+/// The 11 instrument settings plus switches ("kit").
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct Kit {
+    pub name: String,
+    pub params: Vec<VoiceParams>, // [INSTS]
+    pub accent: f32,
+    pub conga: [bool; 3],
+    pub claves: bool,
+    pub maracas: bool,
+}
+
+impl Default for Kit {
+    fn default() -> Self {
+        Self {
+            name: "Classic Kit".into(),
+            params: vec![VoiceParams::default(); INSTS],
+            accent: 0.5,
+            conga: [false; 3],
+            claves: false,
+            maracas: false,
+        }
+    }
+}
+
+/// Everything the person edits; saved with the project (plug-in) or to a file (stand-alone).
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct Song {
+    pub patterns: Vec<Pattern>,
+    /// The kit being played and edited (a working copy of `kits[kit_index]`).
+    pub kit: Kit,
+    /// Kit memory: 16 kits.
+    #[serde(default = "preset_kits")]
+    pub kits: Vec<Kit>,
+    #[serde(default)]
+    pub kit_index: usize,
+    pub pattern: usize,
+    pub volume: f32,
+    pub shuffle: f32,
+    pub tempo: f32,
+    pub mute: Vec<bool>, // [INSTS]
+    pub solo: Vec<bool>, // [INSTS]
+    /// Plug-in only: follow the DAW's play/stop and position.
+    pub daw_lock: bool,
+    /// Option menu settings (manual p.12).
+    #[serde(default)]
+    pub options: Options,
+    /// MIDI CC → knob links (MIDI Learn, manual p.11). Starts as the manual's CC table (p.8).
+    #[serde(default = "default_cc_map")]
+    pub cc_map: Vec<CcLink>,
+    /// Name of the bank (patterns + kits) last saved or loaded.
+    #[serde(default = "default_bank_name")]
+    pub bank: String,
+}
+
+/// Option menu settings.
+#[derive(Clone, PartialEq, Serialize, Deserialize, Default, Debug)]
+pub struct Options {
+    /// Layout: Compact (true) or Original (false).
+    #[serde(default)]
+    pub compact: bool,
+    /// Mouse wheel turns knobs the other way.
+    #[serde(default)]
+    pub flip_scroll: bool,
+    /// Optimize for Lower CPU Usage: the voices run at half the sample rate.
+    #[serde(default)]
+    pub low_cpu: bool,
+    /// Pattern export as audio (WAV) instead of MIDI.
+    #[serde(default)]
+    pub export_audio: bool,
+    /// Per instrument: play from its own sub output instead of the main output.
+    #[serde(default)]
+    pub sub_out: Vec<bool>,
+}
+
+impl Options {
+    pub fn sub(&self, inst: usize) -> bool {
+        self.sub_out.get(inst).copied().unwrap_or(false)
+    }
+}
+
+fn default_bank_name() -> String {
+    "Bank 1".into()
+}
+
+/// One MIDI CC driving one knob. `ctl` is a control key (see [`control`]).
+#[derive(Clone, PartialEq, Serialize, Deserialize, Debug)]
+pub struct CcLink {
+    pub cc: u8,
+    pub ctl: String,
+}
+
+/// Instrument codes, used in control keys such as "BD.tune".
+pub const CODES: [&str; INSTS] = ["BD", "SD", "LT", "MT", "HT", "RS", "CP", "CB", "CY", "OH", "CH"];
+
+/// Sub output (0-based) of each instrument, from the manual's multi-out table (p.8):
+/// 1 BD, 2 SD, 3 LT/LC, 4 MT/MC, 5 HT/HC, 6 RS/CL, 7 CP/MA, 8 CH, 9 OH, 10 CY, 11 CB.
+pub const SUB_OF: [usize; INSTS] = [0, 1, 2, 3, 4, 5, 6, 10, 9, 8, 7];
+
+/// The manual's CC table (p.8).
+pub fn default_cc_map() -> Vec<CcLink> {
+    [
+        (7, "volume"),
+        (9, "shuffle"),
+        (20, "BD.tune"),
+        (21, "BD.tone"),
+        (23, "BD.decay"),
+        (24, "BD.level"),
+        (25, "SD.tone"),
+        (26, "SD.snappy"),
+        (29, "SD.level"),
+        (46, "LT.tune"),
+        (48, "LT.level"),
+        (49, "MT.tune"),
+        (51, "MT.level"),
+        (52, "HT.tune"),
+        (54, "HT.level"),
+        (57, "RS.level"),
+        (60, "CP.level"),
+        (63, "CH.level"),
+        (71, "accent"),
+        (81, "OH.decay"),
+        (82, "OH.level"),
+        (83, "CY.tone"),
+        (84, "CY.decay"),
+        (85, "CY.level"),
+        (86, "CB.tune"),
+        (88, "CB.level"),
+    ]
+    .iter()
+    .map(|&(cc, ctl)| CcLink { cc, ctl: ctl.into() })
+    .collect()
+}
+
+/// The value behind a control key: "volume", "shuffle", "accent" or "<CODE>.<level|tune|tone|decay|snappy|gain|pan>".
+pub fn control<'a>(song: &'a mut Song, key: &str) -> Option<&'a mut f32> {
+    match key {
+        "volume" => return Some(&mut song.volume),
+        "shuffle" => return Some(&mut song.shuffle),
+        "accent" => return Some(&mut song.kit.accent),
+        _ => {}
+    }
+    let (code, what) = key.split_once('.')?;
+    let i = CODES.iter().position(|c| *c == code)?;
+    let p = song.kit.params.get_mut(i)?;
+    Some(match what {
+        "level" => &mut p.level,
+        "tune" => &mut p.tune,
+        "tone" => &mut p.tone,
+        "decay" => &mut p.decay,
+        "snappy" => &mut p.snappy,
+        "gain" => &mut p.gain,
+        "pan" => &mut p.pan,
+        _ => return None,
+    })
+}
+
+/// Apply an incoming MIDI CC through the CC map. Returns true when some knob moved.
+pub fn apply_cc(song: &mut Song, cc: u8, v: f32) -> bool {
+    let keys: Vec<String> = song.cc_map.iter().filter(|l| l.cc == cc).map(|l| l.ctl.clone()).collect();
+    let mut any = false;
+    for k in keys {
+        if let Some(x) = control(song, &k) {
+            *x = v.clamp(0.0, 1.0);
+            any = true;
+        }
+    }
+    any
+}
+
+/// MIDI note written for each instrument when exporting (and understood when played in): normal / alternate sound.
+pub const NOTE_OUT: [(u8, u8); INSTS] = [(36, 36), (38, 38), (43, 64), (47, 63), (50, 62), (37, 75), (39, 70), (56, 56), (49, 49), (46, 46), (42, 42)];
+
+// ---------- the original's preset bank (patterns + kits), converted from its preset file ----------
+
+#[derive(Deserialize)]
+struct PresetFile {
+    patterns: Vec<PresetPattern>,
+    kits: Vec<Kit>,
+}
+
+/// The original's banks, converted from its bank files: the preset bank and the artist / style
+/// banks (each 32 patterns and 10–33 kits). They are only built in with the `original-banks`
+/// feature (made from the person's own copy; they are not shipped in public packages).
+#[cfg(feature = "original-banks")]
+pub const FACTORY_BANKS: &[(&str, &str)] = &[
+    ("Preset", include_str!("banks/preset.json")),
+    ("Pharaoh Love", include_str!("banks/pharaoh_love.json")),
+    ("Desert Prince", include_str!("banks/desert_prince.json")),
+    ("A Man Named G", include_str!("banks/a_man_named_g.json")),
+    ("J. Rooftile", include_str!("banks/j_rooftile.json")),
+    ("Dyna Two", include_str!("banks/dyna_two.json")),
+    ("Techno", include_str!("banks/techno.json")),
+    ("Dark Techno", include_str!("banks/dark_techno.json")),
+    ("Modern Hip Hop Beats", include_str!("banks/modern_hip_hop_beats.json")),
+];
+
+#[cfg(not(feature = "original-banks"))]
+pub const FACTORY_BANKS: &[(&str, &str)] = &[];
+
+#[derive(Deserialize)]
+struct PresetPattern {
+    name: String,
+    vars: Vec<PresetVar>,
+    scale: Scale,
+    tempo: f32,
+    shuffle: f32,
+    #[serde(default)]
+    accent: f32,
+}
+
+/// One variation: LAST STEP and 12 rows of 16 letters (11 instruments, then TOTAL ACCENT).
+#[derive(Deserialize)]
+struct PresetVar {
+    last: usize,
+    tracks: Vec<String>,
+}
+
+/// Step letter: . off, x on, w weak, f flam, g weak flam, 2/3/4 sub step, a/b/c weak sub step.
+pub fn step_from_code(c: char) -> Step {
+    let on = Step { on: true, ..Step::default() };
+    match c {
+        'x' => on,
+        'w' => Step { weak: true, ..on },
+        'f' => Step { flam: true, ..on },
+        'g' => Step { flam: true, weak: true, ..on },
+        '2' | '3' | '4' => Step { sub: c as u8 - b'0', ..on },
+        'a' | 'b' | 'c' => Step { sub: c as u8 - b'a' + 2, weak: true, ..on },
+        _ => Step::default(),
+    }
+}
+
+fn bank_file(i: usize) -> PresetFile {
+    serde_json::from_str(FACTORY_BANKS[i].1).expect("built-in bank file")
+}
+
+/// The original's 32 preset patterns.
+pub fn factory_patterns() -> Vec<Pattern> {
+    if FACTORY_BANKS.is_empty() {
+        return Vec::new();
+    }
+    bank_patterns(bank_file(0))
+}
+
+fn bank_patterns(f: PresetFile) -> Vec<Pattern> {
+    f.patterns
+        .into_iter()
+        .map(|pp| {
+            let mut p = Pattern::new(&pp.name);
+            p.scale = pp.scale;
+            p.tempo = Some(pp.tempo);
+            p.shuffle = Some(pp.shuffle);
+            p.accent = Some(pp.accent);
+            for (v, pv) in pp.vars.iter().enumerate().take(VARS) {
+                for (t, row) in pv.tracks.iter().enumerate().take(TRACKS) {
+                    let tr = &mut p.vars[v].tracks[t];
+                    tr.last = pv.last.clamp(1, STEPS);
+                    for (i, c) in row.chars().enumerate().take(STEPS) {
+                        tr.steps[i] = step_from_code(c);
+                    }
+                }
+            }
+            p
+        })
+        .collect()
+}
+
+/// The original's 10 preset kits.
+pub fn factory_kits() -> Vec<Kit> {
+    if FACTORY_BANKS.is_empty() {
+        return Vec::new();
+    }
+    bank_file(0).kits
+}
+
+/// One of the original's banks, filled up to the memory size with empty slots.
+pub fn factory_bank(i: usize) -> (Vec<Pattern>, Vec<Kit>) {
+    let (mut pats, mut kits) = if FACTORY_BANKS.is_empty() {
+        (Vec::new(), Vec::new())
+    } else {
+        let f = bank_file(i.min(FACTORY_BANKS.len() - 1));
+        let kits = f.kits.clone();
+        (bank_patterns(f), kits)
+    };
+    pats.truncate(PATTERNS);
+    while pats.len() < PATTERNS {
+        let n = pats.len() + 1;
+        pats.push(Pattern::new(&format!("Pattern {n:02}")));
+    }
+    kits.truncate(KITS);
+    while kits.len() < KITS {
+        kits.push(Kit { name: format!("Kit {:02}", kits.len() + 1), ..Kit::default() });
+    }
+    (pats, kits)
+}
+
+impl Default for Song {
+    fn default() -> Self {
+        let mut patterns = factory_patterns();
+        patterns.truncate(DEMO_START);
+        while patterns.len() < PATTERNS {
+            patterns.push(Pattern::new(&format!("Pattern {:02}", patterns.len() + 1)));
+        }
+        let kits = preset_kits();
+        let mut s = Self {
+            patterns,
+            kit: kits[0].clone(),
+            kits,
+            kit_index: 0,
+            pattern: 0,
+            volume: 0.7,
+            shuffle: 0.0,
+            tempo: 120.0,
+            mute: vec![false; INSTS],
+            solo: vec![false; INSTS],
+            daw_lock: true,
+            options: Options::default(),
+            cc_map: default_cc_map(),
+            bank: default_bank_name(),
+        };
+        s.load_demo();
+        if let Some((name, _)) = FACTORY_BANKS.first() {
+            s.bank = name.to_string();
+        }
+        // start with the first preset's own tempo, swing and accent
+        s.pattern_settings();
+        s
+    }
+}
+
+/// The kits the memory starts with: the original's 10 presets, then ours.
+pub fn preset_kits() -> Vec<Kit> {
+    let mut kits = factory_kits();
+    kits.extend(own_kits());
+    while kits.len() < KITS {
+        kits.push(Kit { name: format!("Kit {:02}", kits.len() + 1), ..Kit::default() });
+    }
+    kits.truncate(KITS);
+    kits
+}
+
+/// LINUX-808's own 8 kits.
+fn own_kits() -> Vec<Kit> {
+    let mut kits: Vec<Kit> = (0..8).map(|i| Kit { name: format!("Kit {:02}", i + 1), ..Kit::default() }).collect();
+    kits[0].name = "Classic Kit".into();
+    {
+        let k = &mut kits[1];
+        k.name = "Deep Boom".into();
+        k.params[0].decay = 0.95;
+        k.params[0].tone = 0.3;
+        k.params[0].tune = 0.3;
+        k.params[0].level = 0.9;
+    }
+    {
+        let k = &mut kits[2];
+        k.name = "Tight Punch".into();
+        k.params[0].decay = 0.25;
+        k.params[0].tone = 0.75;
+        k.params[1].snappy = 0.8;
+        k.params[9].decay = 0.25;
+        k.params[10].decay = 0.2;
+    }
+    {
+        let k = &mut kits[3];
+        k.name = "Latin Percussion".into();
+        k.conga = [true; 3];
+        k.claves = true;
+        k.maracas = true;
+    }
+    {
+        let k = &mut kits[4];
+        k.name = "Long Cymbal".into();
+        k.params[8].decay = 1.0;
+        k.params[8].tone = 0.7;
+        k.params[9].decay = 0.9;
+    }
+    {
+        let k = &mut kits[5];
+        k.name = "Low Tune".into();
+        for p in k.params.iter_mut() {
+            p.tune = 0.2;
+        }
+    }
+    {
+        let k = &mut kits[6];
+        k.name = "High Tune".into();
+        for p in k.params.iter_mut() {
+            p.tune = 0.8;
+        }
+    }
+    {
+        let k = &mut kits[7];
+        k.name = "Snappy Snare".into();
+        k.params[1].snappy = 1.0;
+        k.params[1].tone = 0.75;
+        k.params[1].decay = 0.8;
+    }
+    kits
+}
+
+impl Song {
+    /// Bring a song saved by an older version up to the current memory size: missing slots are
+    /// filled with the original's presets first, then empty ones.
+    pub fn normalize(&mut self) {
+        if self.patterns.len() < PATTERNS {
+            let have: Vec<String> = self.patterns.iter().map(|p| p.name.clone()).collect();
+            for p in factory_patterns() {
+                if self.patterns.len() < PATTERNS && !have.contains(&p.name) {
+                    self.patterns.push(p);
+                }
+            }
+            while self.patterns.len() < PATTERNS {
+                let n = self.patterns.len() + 1;
+                self.patterns.push(Pattern::new(&format!("Pattern {n:02}")));
+            }
+        }
+        self.patterns.truncate(PATTERNS);
+        if self.kits.len() < KITS {
+            let have: Vec<String> = self.kits.iter().map(|k| k.name.clone()).collect();
+            for k in preset_kits() {
+                if self.kits.len() < KITS && !have.contains(&k.name) {
+                    self.kits.push(k);
+                }
+            }
+        }
+        self.kits.truncate(KITS);
+        self.pattern = self.pattern.min(PATTERNS - 1);
+        self.kit_index = self.kit_index.min(KITS - 1);
+    }
+
+    /// A preset pattern brings its tempo, swing and accent level (as in the original).
+    pub fn pattern_settings(&mut self) {
+        let p = &self.patterns[self.pattern.min(PATTERNS - 1)];
+        let (t, sh, ac) = (p.tempo, p.shuffle, p.accent);
+        if let Some(t) = t {
+            self.tempo = t.clamp(TEMPO_MIN, TEMPO_MAX);
+        }
+        if let Some(sh) = sh {
+            self.shuffle = sh.clamp(0.0, 1.0);
+        }
+        if let Some(ac) = ac {
+            self.kit.accent = ac.clamp(0.0, 1.0);
+        }
+    }
+
+    /// Load one of the original's banks (see [`FACTORY_BANKS`]).
+    pub fn load_factory_bank(&mut self, i: usize) {
+        let (pats, kits) = factory_bank(i);
+        self.patterns = pats;
+        self.kits = kits;
+        self.kit_index = 0;
+        self.kit = self.kits[0].clone();
+        self.pattern = 0;
+        if let Some((name, _)) = FACTORY_BANKS.get(i.min(FACTORY_BANKS.len().saturating_sub(1))) {
+            self.bank = name.to_string();
+        }
+        self.pattern_settings();
+    }
+
+    /// Load kit `i` from memory (the edited kit is kept in its own slot first).
+    pub fn select_kit(&mut self, i: usize) {
+        if self.kits.len() < KITS {
+            self.kits = preset_kits();
+        }
+        let cur = self.kit_index.min(KITS - 1);
+        self.kits[cur] = self.kit.clone();
+        self.kit_index = i.min(KITS - 1);
+        self.kit = self.kits[self.kit_index].clone();
+    }
+
+    fn load_demo(&mut self) {
+        fn set(v: &mut Variation, t: usize, pat: &str) {
+            for (i, c) in pat.chars().filter(|c| !c.is_whitespace()).enumerate().take(STEPS) {
+                let st = &mut v.tracks[t].steps[i];
+                *st = Step::default();
+                match c {
+                    'x' => st.on = true,
+                    'w' => {
+                        st.on = true;
+                        st.weak = true
+                    }
+                    'f' => {
+                        st.on = true;
+                        st.flam = true
+                    }
+                    '3' => {
+                        st.on = true;
+                        st.sub = 3
+                    }
+                    '2' => {
+                        st.on = true;
+                        st.sub = 2
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let p = &mut self.patterns[DEMO_START];
+        p.name = "Electro Funk".into();
+        let a = &mut p.vars[0];
+        set(a, 0, "x... .... ..x. ....");
+        set(a, 1, ".... x... .... x...");
+        set(a, 10, "x.x. x.x. x.x. x.w.");
+        set(a, 9, ".... .... .... ..x.");
+        set(a, 6, ".... .... .... x...");
+        set(a, ACCENT, "x... x... x... x...");
+        let mut b = p.vars[0].clone();
+        set(&mut b, 0, "x... .... x.x. ..x.");
+        set(&mut b, 1, ".... x... .... f..x");
+        set(&mut b, 2, ".... .... .... x...");
+        set(&mut b, 3, ".... .... .... .x..");
+        set(&mut b, 4, ".... .... .... ..x.");
+        p.vars[1] = b;
+
+        let p = &mut self.patterns[DEMO_START + 1];
+        p.name = "Four On Floor".into();
+        let a = &mut p.vars[0];
+        set(a, 0, "x... x... x... x...");
+        set(a, 6, ".... x... .... x...");
+        set(a, 9, "..x. ..x. ..x. ..x.");
+        set(a, 10, "x.x. x.x. x.x. x.2.");
+        set(a, 7, "...x .... ...x ..x.");
+        set(a, ACCENT, "..x. ..x. ..x. ..x.");
+
+        let p = &mut self.patterns[DEMO_START + 2];
+        p.name = "Slow Jam".into();
+        let a = &mut p.vars[0];
+        set(a, 0, "x..x ..x. ..x. ....");
+        set(a, 5, "..x. .x.. x... .x..");
+        set(a, 1, ".... x... .... x...");
+        set(a, 7, "x... ..x. .x.. x...");
+        set(a, 10, "xwxw xwxw xwxw xw3w");
+        set(a, 8, "x... .... .... ....");
+        set(a, ACCENT, "x... .... x... ....");
+    }
+
+    pub fn audible(&self, i: usize) -> bool {
+        if self.solo.iter().any(|s| *s) {
+            self.solo[i]
+        } else {
+            !self.mute[i]
+        }
+    }
+}
+
+/// A hit waiting to sound (flams, sub steps and swing delay hits).
+#[derive(Clone, Copy)]
+struct Pending {
+    wait: f64,
+    inst: usize,
+    vel: f32,
+    accent: bool,
+}
+
+pub struct Engine {
+    pub song: Song,
+    pub sr: f32,
+    pub playing: bool,
+    /// Variations chosen with A–H (more than one = they play one after another).
+    pub play_vars: Vec<usize>,
+    queued_vars: Option<Vec<usize>>,
+    pub queued_pattern: Option<usize>,
+    /// Global step counter since start (or since the last change of pattern/variation).
+    k: i64,
+    samples_to_next: f64,
+    /// DAW clock: Some((beat position, tempo)) while the host transport runs.
+    host: Option<(f64, f64)>,
+    last_host_step: Option<i64>,
+    /// Tempo coming from the DAW, shown instead of the tempo knob.
+    pub host_tempo: Option<f32>,
+    voices: Vec<Voice>,
+    pending: Vec<Pending>,
+    /// For the panel: per instrument, the playing variation and step (step = None when stopped).
+    pub now: [(usize, Option<usize>); TRACKS],
+    /// Short light per instrument after it sounded.
+    pub lights: [f32; INSTS],
+    /// Output meter (peak).
+    pub meter: f32,
+    /// MIDI Learn: the next incoming CC is linked to this control key.
+    pub learn: Option<String>,
+    /// 1, or 2 when "Optimize for Lower CPU Usage" runs the voices at half rate.
+    rate_div: u32,
+    half: [(f32, f32); INSTS],
+}
+
+impl Engine {
+    pub fn new(mut song: Song, sr: f32) -> Self {
+        song.normalize();
+        let voices = INSTRUMENTS.iter().enumerate().map(|(i, &inst)| Voice::new(inst, 0x9E37_79B9 ^ (i as u32 * 7919 + 1), sr)).collect();
+        Self {
+            song,
+            sr,
+            playing: false,
+            play_vars: vec![0],
+            queued_vars: None,
+            queued_pattern: None,
+            k: 0,
+            samples_to_next: 0.0,
+            host: None,
+            last_host_step: None,
+            host_tempo: None,
+            voices,
+            pending: Vec::with_capacity(256),
+            now: [(0, None); TRACKS],
+            lights: [0.0; INSTS],
+            meter: 0.0,
+            learn: None,
+            rate_div: 1,
+            half: [(0.0, 0.0); INSTS],
+        }
+    }
+
+    pub fn set_sample_rate(&mut self, sr: f32) {
+        self.sr = sr;
+        let k = (1.0 / self.rate_div as f32).sqrt();
+        for v in self.voices.iter_mut() {
+            v.set_sample_rate(sr / self.rate_div as f32);
+            v.set_noise_scale(k);
+        }
+        self.pending.clear();
+    }
+
+    pub fn start(&mut self) {
+        self.apply_queue();
+        self.playing = true;
+        self.k = 0;
+        self.samples_to_next = 0.0;
+    }
+
+    pub fn stop(&mut self) {
+        self.playing = false;
+        self.now = [(0, None); TRACKS];
+    }
+
+    /// Pick a pattern: while playing it takes over at the start of the next measure.
+    pub fn select_pattern(&mut self, idx: usize) {
+        let idx = idx.min(PATTERNS - 1);
+        if self.playing {
+            self.queued_pattern = Some(idx);
+        } else {
+            self.song.pattern = idx;
+            self.queued_pattern = None;
+            self.pattern_settings();
+        }
+    }
+
+    fn pattern_settings(&mut self) {
+        self.song.pattern_settings();
+    }
+
+    /// Choose the variations that play. While playing it switches at the next measure,
+    /// unless `now` (MIDI notes 24–31 switch right away).
+    pub fn select_vars(&mut self, vars: Vec<usize>, now: bool) {
+        if vars.is_empty() {
+            return;
+        }
+        let vars = self.pairs(&vars);
+        if self.playing && !now {
+            self.queued_vars = Some(vars);
+        } else {
+            self.play_vars = vars;
+            self.queued_vars = None;
+            if now {
+                self.k = 0;
+            }
+        }
+    }
+
+    /// In AB mode every chosen variation brings its partner (A+B, C+D, E+F, G+H).
+    fn pairs(&self, vars: &[usize]) -> Vec<usize> {
+        if !self.song.patterns[self.song.pattern].ab {
+            return vars.to_vec();
+        }
+        let mut out: Vec<usize> = Vec::new();
+        for &v in vars {
+            let a = v & !1;
+            if !out.contains(&a) {
+                out.push(a);
+                out.push(a + 1);
+            }
+        }
+        out
+    }
+
+    pub fn queued_vars(&self) -> Option<&Vec<usize>> {
+        self.queued_vars.as_ref()
+    }
+
+    fn apply_queue(&mut self) -> bool {
+        let mut changed = false;
+        if let Some(p) = self.queued_pattern.take() {
+            self.song.pattern = p;
+            self.pattern_settings();
+            changed = true;
+        }
+        if let Some(v) = self.queued_vars.take() {
+            self.play_vars = v;
+            changed = true;
+        }
+        changed
+    }
+
+    /// Play a sound right now (pads, keyboard, MIDI notes). `vel` 1.0 = a normal step.
+    pub fn hit(&mut self, inst: usize, vel: f32) {
+        self.pending.push(Pending { wait: 0.0, inst, vel, accent: false });
+    }
+
+    /// Tell the engine where the DAW is (call once per audio block).
+    pub fn set_host(&mut self, host: Option<(f64, f64)>, tempo: Option<f64>) {
+        self.host_tempo = tempo.map(|t| t as f32);
+        let host = if self.song.daw_lock { host } else { None };
+        match (host, self.host) {
+            (Some(h), None) => {
+                // DAW started: play along.
+                self.apply_queue();
+                self.playing = true;
+                self.host = Some(h);
+                self.last_host_step = None;
+            }
+            (Some(h), Some(_)) => self.host = Some(h),
+            (None, Some(_)) => {
+                self.host = None;
+                self.stop();
+            }
+            (None, None) => {}
+        }
+    }
+
+    fn alt_for(&self, idx: usize) -> bool {
+        let k = &self.song.kit;
+        match INSTRUMENTS[idx] {
+            Inst::Lt => k.conga[0],
+            Inst::Mt => k.conga[1],
+            Inst::Ht => k.conga[2],
+            Inst::Rs => k.claves,
+            Inst::Cp => k.maracas,
+            _ => false,
+        }
+    }
+
+    fn fire(&mut self, idx: usize, vel: f32, accent: bool) {
+        if INSTRUMENTS[idx] == Inst::Ch {
+            self.voices[9].choke();
+        }
+        let p = self.song.kit.params[idx];
+        let alt = self.alt_for(idx);
+        let acc = if accent { self.song.kit.accent } else { 0.0 };
+        self.voices[idx].trigger(p, alt, vel, acc);
+        self.lights[idx] = 1.0;
+    }
+
+    fn tempo(&self) -> f64 {
+        self.host_tempo.unwrap_or(self.song.tempo).clamp(TEMPO_MIN, TEMPO_MAX) as f64
+    }
+
+    fn step_samples(&self) -> f64 {
+        let spb = self.song.patterns[self.song.pattern].scale.steps_per_beat();
+        self.sr as f64 * 60.0 / self.tempo() / spb
+    }
+
+    fn measure_steps(&self) -> i64 {
+        (self.song.patterns[self.song.pattern].scale.steps_per_beat() * 4.0) as i64
+    }
+
+    /// Where track `t` is at global step `k`: (variation, step).
+    fn locate(&self, t: usize, k: i64) -> (usize, usize) {
+        let pat = &self.song.patterns[self.song.pattern];
+        // In AB mode a variation chosen alone still plays with its partner.
+        let mut list = [0usize; 2 * VARS];
+        let mut n = 0;
+        for &v in &self.play_vars {
+            let group: &[usize] = if pat.ab { &[v & !1, v | 1] } else { &[v] };
+            for &g in group {
+                if n < list.len() && !(pat.ab && list[..n].contains(&g)) {
+                    list[n] = g;
+                    n += 1;
+                }
+            }
+        }
+        let list = &list[..n.max(1)];
+        // In AB mode the A half always runs its full 16 steps; LAST STEP (17–32) cuts the B half.
+        let len_of = |i: usize, v: usize| -> i64 {
+            if pat.ab && v % 2 == 0 && list.get(i + 1) == Some(&(v + 1)) {
+                STEPS as i64
+            } else {
+                pat.vars[v].tracks[t].last.clamp(1, STEPS) as i64
+            }
+        };
+        let total: i64 = list.iter().enumerate().map(|(i, &v)| len_of(i, v)).sum();
+        let mut pos = k.rem_euclid(total.max(1));
+        for (i, &v) in list.iter().enumerate() {
+            let len = len_of(i, v);
+            if pos < len {
+                return (v, pos as usize);
+            }
+            pos -= len;
+        }
+        (list[0], 0)
+    }
+
+    /// Sound everything on global step `k`.
+    fn play_step(&mut self, k: i64) {
+        // New measure: pattern / variation changes take effect.
+        if k > 0 && k % self.measure_steps() == 0 && (self.queued_pattern.is_some() || self.queued_vars.is_some()) {
+            self.apply_queue();
+            self.k = 0;
+            return self.play_step_at(0);
+        }
+        self.play_step_at(k);
+    }
+
+    fn play_step_at(&mut self, k: i64) {
+        let step_len = self.step_samples();
+        let (av, as_) = self.locate(ACCENT, k);
+        let pat_idx = self.song.pattern;
+        let accent = self.song.patterns[pat_idx].vars[av].tracks[ACCENT].steps[as_].on;
+        self.now[ACCENT] = (av, Some(as_));
+        let off_beat = k.rem_euclid(2) == 1;
+        let flam_samples = self.song.patterns[pat_idx].flam_ms() as f64 * 0.001 * self.sr as f64;
+        for t in 0..INSTS {
+            let (v, s) = self.locate(t, k);
+            self.now[t] = (v, Some(s));
+            let st = self.song.patterns[pat_idx].vars[v].tracks[t].steps[s];
+            if !st.on || !self.song.audible(t) {
+                continue;
+            }
+            let swing = if off_beat {
+                self.song.shuffle as f64 * self.song.patterns[pat_idx].inst_shuffle[t] as f64 * SHUFFLE_MAX * step_len
+            } else {
+                0.0
+            };
+            let vel = if st.weak { WEAK_LEVEL } else { 1.0 };
+            if st.sub >= 2 {
+                for i in 0..st.sub as usize {
+                    let wait = swing + step_len * i as f64 / st.sub as f64;
+                    self.pending.push(Pending { wait, inst: t, vel, accent: accent && i == 0 });
+                }
+            } else if st.flam {
+                // Grace note first, the main hit a flam-spacing later.
+                self.pending.push(Pending { wait: swing, inst: t, vel: vel * 0.6, accent: false });
+                self.pending.push(Pending { wait: swing + flam_samples, inst: t, vel, accent });
+            } else {
+                self.pending.push(Pending { wait: swing, inst: t, vel, accent });
+            }
+        }
+    }
+
+    /// Render the main stereo mix.
+    pub fn render_stereo(&mut self, left: &mut [f32], right: &mut [f32]) {
+        self.render(left, right, &mut []);
+    }
+
+    /// Render the main mix plus, when `subs` holds the 11 sub outputs (manual p.8 order),
+    /// the instruments set to "sub out" go there instead of into the main mix.
+    pub fn render(&mut self, left: &mut [f32], right: &mut [f32], subs: &mut [(&mut [f32], &mut [f32])]) {
+        let n = left.len().min(right.len());
+        let use_subs = subs.len() >= INSTS && subs.iter().all(|(l, r)| l.len() >= n && r.len() >= n);
+        let div = if self.song.options.low_cpu { 2 } else { 1 };
+        if div != self.rate_div {
+            self.rate_div = div;
+            let sr = self.sr;
+            self.set_sample_rate(sr);
+            self.half = [(0.0, 0.0); INSTS];
+        }
+        let mut routed = [false; INSTS];
+        for (i, r) in routed.iter_mut().enumerate() {
+            *r = use_subs && self.song.options.sub(i);
+        }
+        let sr = self.sr as f64;
+        let mut peak = 0.0f32;
+        // Pan/gain per instrument for this block.
+        let mut gl = [0.0f32; INSTS];
+        let mut gr = [0.0f32; INSTS];
+        // GAIN: below the centre it turns the instrument down; above it drives the instrument
+        // into a soft clipper, up to +18 dB of drive, so the top of the range distorts (as the
+        // original's "Drive" preset kits show: GAIN raised, LEVEL lowered to make up).
+        let mut drive = [1.0f32; INSTS];
+        for (i, d) in drive.iter_mut().enumerate() {
+            let g = self.song.kit.params[i].gain;
+            if g > 0.5 {
+                *d = 10f32.powf(DRIVE_MAX_DB * (g - 0.5) * 2.0 / 20.0);
+            }
+        }
+        for i in 0..INSTS {
+            let p = self.song.kit.params[i];
+            let g = (p.gain * 2.0).min(1.0);
+            let a = p.pan.clamp(0.0, 1.0) * std::f32::consts::FRAC_PI_2;
+            gl[i] = g * a.cos() * std::f32::consts::SQRT_2;
+            gr[i] = g * a.sin() * std::f32::consts::SQRT_2;
+        }
+        let volume = self.song.volume * self.song.volume * 1.6;
+        for f in 0..n {
+            // ---- clock ----
+            if let Some((beat, tempo)) = self.host {
+                let spb = self.song.patterns[self.song.pattern].scale.steps_per_beat();
+                let k = (beat * spb + 1e-9).floor() as i64;
+                if self.last_host_step != Some(k) {
+                    self.last_host_step = Some(k);
+                    if k >= 0 {
+                        self.play_step(k);
+                    }
+                }
+                self.host = Some((beat + tempo / 60.0 / sr, tempo));
+            } else if self.playing {
+                if self.samples_to_next <= 0.0 {
+                    let k = self.k;
+                    self.play_step(k);
+                    self.k += 1;
+                    self.samples_to_next += self.step_samples();
+                }
+                self.samples_to_next -= 1.0;
+            }
+            // ---- delayed hits ----
+            let mut i = 0;
+            while i < self.pending.len() {
+                if self.pending[i].wait <= 0.0 {
+                    let p = self.pending.swap_remove(i);
+                    self.fire(p.inst, p.vel, p.accent);
+                } else {
+                    self.pending[i].wait -= 1.0;
+                    i += 1;
+                }
+            }
+            // ---- mix ----
+            let (mut l, mut r) = (0.0, 0.0);
+            let even = self.rate_div == 1 || f % 2 == 0;
+            for (idx, v) in self.voices.iter_mut().enumerate() {
+                let s = if self.rate_div == 1 {
+                    if v.is_active() { v.next() } else { 0.0 }
+                } else {
+                    // half rate: a new sample every other frame, the frame between is interpolated
+                    let h = &mut self.half[idx];
+                    if even {
+                        let cur = if v.is_active() { v.next() } else { 0.0 };
+                        let out = (h.0 + cur) * 0.5;
+                        *h = (cur, cur);
+                        out
+                    } else {
+                        h.1
+                    }
+                };
+                let s = if drive[idx] > 1.0 { DRIVE_CEIL * (s * drive[idx] / DRIVE_CEIL).tanh() } else { s };
+                if use_subs {
+                    let (sl, sr_) = &mut subs[SUB_OF[idx]];
+                    if routed[idx] {
+                        sl[f] = soft_limit(s * gl[idx] * volume);
+                        sr_[f] = soft_limit(s * gr[idx] * volume);
+                        continue;
+                    }
+                    sl[f] = 0.0;
+                    sr_[f] = 0.0;
+                }
+                l += s * gl[idx];
+                r += s * gr[idx];
+            }
+            let l = soft_limit(l * volume);
+            let r = soft_limit(r * volume);
+            peak = peak.max(l.abs()).max(r.abs());
+            left[f] = l;
+            right[f] = r;
+        }
+        let fall = (-(n as f32) / (0.12 * self.sr)).exp();
+        for l in self.lights.iter_mut() {
+            *l *= fall;
+        }
+        self.meter = peak.max(self.meter * fall);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_sound_makes_noise_and_stays_clean() {
+        for alt in [false, true] {
+            for i in 0..INSTS {
+                let mut song = Song::default();
+                song.kit.conga = [alt; 3];
+                song.kit.claves = alt;
+                song.kit.maracas = alt;
+                let mut e = Engine::new(song, 48_000.0);
+                e.hit(i, 1.0);
+                let mut l = vec![0.0f32; 48_000];
+                let mut r = vec![0.0f32; 48_000];
+                e.render_stereo(&mut l, &mut r);
+                let peak = l.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+                let rms = (l.iter().map(|s| s * s).sum::<f32>() / l.len() as f32).sqrt();
+                println!("{:?} alt={alt}: peak {peak:.3} rms {rms:.4}", INSTRUMENTS[i]);
+                assert!(l.iter().chain(r.iter()).all(|s| s.is_finite()));
+                assert!(peak > 0.05, "{:?} is too quiet", INSTRUMENTS[i]);
+                assert!(peak < 1.0);
+            }
+        }
+    }
+
+    #[test]
+    fn sequencer_keeps_time() {
+        let mut e = Engine::new(Song::default(), 44_100.0);
+        e.song.tempo = 120.0;
+        e.start();
+        // 120 BPM, 1/16: 16 steps last 2 s.
+        let mut l = vec![0.0f32; 2 * 44_100];
+        let mut r = l.clone();
+        e.render_stereo(&mut l, &mut r);
+        assert_eq!(e.k, 16);
+    }
+
+    #[test]
+    fn last_step_per_instrument() {
+        let mut song = Song::default();
+        song.patterns[0].vars[0].tracks[0].last = 3;
+        let e = Engine::new(song, 44_100.0);
+        assert_eq!(e.locate(0, 4), (0, 1));
+        assert_eq!(e.locate(1, 4), (0, 4));
+    }
+
+    #[test]
+    fn variation_chain_plays_in_turn() {
+        let mut e = Engine::new(Song::default(), 44_100.0);
+        e.select_vars(vec![0, 1], false);
+        assert_eq!(e.locate(0, 15), (0, 15));
+        assert_eq!(e.locate(0, 16), (1, 0));
+        assert_eq!(e.locate(0, 32), (0, 0));
+    }
+
+    #[test]
+    fn flam_spacing() {
+        let mut p = Pattern::new("x");
+        p.flam_type = 1;
+        assert_eq!(p.flam_ms(), 0.0);
+        p.flam_type = 2;
+        assert_eq!(p.flam_ms(), 20.0);
+        p.flam_type = 9;
+        assert_eq!(p.flam_ms(), 48.0);
+    }
+
+    #[test]
+    fn ab_mode_plays_32_steps() {
+        let mut song = Song::default();
+        song.patterns[0].ab = true;
+        let mut e = Engine::new(song, 44_100.0);
+        e.select_vars(vec![0], false);
+        assert_eq!(e.play_vars, vec![0, 1]);
+        assert_eq!(e.locate(0, 15), (0, 15));
+        assert_eq!(e.locate(0, 16), (1, 0));
+        assert_eq!(e.locate(0, 31), (1, 15));
+        assert_eq!(e.locate(0, 32), (0, 0));
+        // LAST STEP 24 = B stops after 8 steps; A still runs all 16
+        e.song.patterns[0].vars[0].tracks[0].last = 5;
+        e.song.patterns[0].vars[1].tracks[0].last = 8;
+        assert_eq!(e.locate(0, 23), (1, 7));
+        assert_eq!(e.locate(0, 24), (0, 0));
+        // choosing D in AB mode plays C+D
+        e.select_vars(vec![3], false);
+        assert_eq!(e.play_vars, vec![2, 3]);
+    }
+
+    #[test]
+    fn sub_outputs_take_the_instrument_out_of_the_mix() {
+        let mut song = Song::default();
+        song.options.sub_out = vec![false; INSTS];
+        song.options.sub_out[0] = true;
+        let mut e = Engine::new(song, 44_100.0);
+        e.hit(0, 1.0);
+        let n = 4410;
+        let (mut l, mut r) = (vec![0.0f32; n], vec![0.0f32; n]);
+        let mut bufs: Vec<(Vec<f32>, Vec<f32>)> = (0..INSTS).map(|_| (vec![0.0; n], vec![0.0; n])).collect();
+        let mut subs: Vec<(&mut [f32], &mut [f32])> = bufs.iter_mut().map(|(a, b)| (a.as_mut_slice(), b.as_mut_slice())).collect();
+        e.render(&mut l, &mut r, &mut subs);
+        let peak = |v: &[f32]| v.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!(peak(&l) < 1e-6, "BD still in the main mix");
+        assert!(peak(&bufs[SUB_OF[0]].0) > 0.05, "BD not on sub out 1");
+        // without sub buffers (stereo-only DAW setup) it stays in the main mix
+        let mut e2 = Engine::new(e.song.clone(), 44_100.0);
+        e2.hit(0, 1.0);
+        let (mut l2, mut r2) = (vec![0.0f32; n], vec![0.0f32; n]);
+        e2.render_stereo(&mut l2, &mut r2);
+        assert!(peak(&l2) > 0.05);
+    }
+
+    #[test]
+    fn lower_cpu_mode_still_sounds_alike() {
+        for i in 0..INSTS {
+            let mut a = Engine::new(Song::default(), 48_000.0);
+            let mut song = Song::default();
+            song.options.low_cpu = true;
+            let mut b = Engine::new(song, 48_000.0);
+            let n = 24_000;
+            let (mut l, mut r) = (vec![0.0f32; n], vec![0.0f32; n]);
+            let (mut l2, mut r2) = (vec![0.0f32; n], vec![0.0f32; n]);
+            // first block switches the rate, then hit
+            b.render_stereo(&mut l2[..64], &mut r2[..64]);
+            a.hit(i, 1.0);
+            b.hit(i, 1.0);
+            a.render_stereo(&mut l, &mut r);
+            b.render_stereo(&mut l2, &mut r2);
+            let rms = |v: &[f32]| (v.iter().map(|s| s * s).sum::<f32>() / v.len() as f32).sqrt();
+            let ratio = rms(&l2) / rms(&l);
+            println!("{:?}: low-CPU / normal loudness {ratio:.2}", INSTRUMENTS[i]);
+            assert!(l2.iter().all(|s| s.is_finite()));
+            assert!(ratio > 0.5 && ratio < 1.5, "{:?} changes too much in low-CPU mode ({ratio})", INSTRUMENTS[i]);
+        }
+    }
+
+    #[test]
+    fn cc_map_and_learn() {
+        let mut song = Song::default();
+        assert!(apply_cc(&mut song, 20, 0.1));
+        assert!((song.kit.params[0].tune - 0.1).abs() < 1e-6);
+        assert!(apply_cc(&mut song, 71, 0.9));
+        assert!((song.kit.accent - 0.9).abs() < 1e-6);
+        assert!(!apply_cc(&mut song, 99, 0.3));
+        song.cc_map.push(CcLink { cc: 99, ctl: "OH.pan".into() });
+        assert!(apply_cc(&mut song, 99, 0.3));
+        assert!((song.kit.params[9].pan - 0.3).abs() < 1e-6);
+        song.cc_map.clear();
+        assert!(!apply_cc(&mut song, 20, 0.5));
+        // every default link points at a real knob
+        let mut s2 = Song::default();
+        for l in default_cc_map() {
+            assert!(control(&mut s2, &l.ctl).is_some(), "{}", l.ctl);
+        }
+    }
+
+    /// GAIN from the centre (0) to the maximum (127): how much louder each instrument gets.
+    #[test]
+    fn gain_rise_per_instrument() {
+        let peak_at = |i: usize, g: f32| -> f32 {
+            let mut song = Song::default();
+            song.kit.params[i].gain = g;
+            let mut e = Engine::new(song, 48_000.0);
+            e.hit(i, 1.0);
+            let (mut l, mut r) = (vec![0.0f32; 48_000], vec![0.0f32; 48_000]);
+            e.render_stereo(&mut l, &mut r);
+            l.iter().chain(r.iter()).fold(0.0f32, |m, s| m.max(s.abs()))
+        };
+        for i in 0..INSTS {
+            let mid = peak_at(i, 128.0 / 255.0);
+            let max = peak_at(i, 1.0);
+            let quarter = peak_at(i, 64.0 / 255.0);
+            let db = |a: f32, b: f32| 20.0 * (a / b).log10();
+            println!("{:?}: GAIN -64 {:+.1} dB, GAIN 127 {:+.1} dB (peak {:.2} -> {:.2})", INSTRUMENTS[i], db(quarter, mid), db(max, mid), mid, max);
+            assert!(max > mid);
+        }
+    }
+
+    #[cfg(feature = "original-banks")]
+    #[test]
+    fn original_presets_are_in_memory() {
+        let song = Song::default();
+        assert_eq!(song.patterns.len(), PATTERNS);
+        assert_eq!(song.kits.len(), KITS);
+        let p1 = &song.patterns[0];
+        assert_eq!(p1.name, "Preset 001");
+        assert_eq!(p1.tempo, Some(128.0));
+        let bd: String = p1.vars[0].tracks[0].steps.iter().map(|s| if s.on { 'x' } else { '.' }).collect();
+        assert_eq!(bd, "x..x..x.........");
+        let acc: String = p1.vars[0].tracks[ACCENT].steps.iter().map(|s| if s.on { 'x' } else { '.' }).collect();
+        assert_eq!(acc, "x...x..x....x...");
+        let p7 = &song.patterns[6];
+        assert_eq!(p7.scale, Scale::EighthTriplet);
+        assert_eq!(p7.vars[0].tracks[0].last, 12);
+        assert_eq!(song.patterns[31].name, "Preset 032");
+        assert_eq!(song.patterns[DEMO_START].name, "Electro Funk");
+        assert_eq!(song.kits[0].name, "808 Basic Kit 1");
+        assert_eq!(song.kits[1].conga, [true; 3]);
+        assert!(song.kits[1].claves && song.kits[1].maracas);
+        assert_eq!(song.kits[9].name, "808 Drive Kit 4");
+        assert!(song.kits[9].params[0].gain > 0.9);
+        assert_eq!(song.kits[10].name, "Classic Kit");
+        // every preset has some steps and sounds
+        for (i, p) in song.patterns.iter().take(32).enumerate() {
+            assert!(p.vars[0].tracks.iter().any(|t| t.steps.iter().any(|s| s.on)), "preset {} is empty", i + 1);
+        }
+    }
+
+    #[cfg(feature = "original-banks")]
+    #[test]
+    fn preset_pattern_brings_its_tempo() {
+        let mut e = Engine::new(Song::default(), 44_100.0);
+        e.select_pattern(1);
+        assert_eq!(e.song.tempo, 156.0);
+        e.select_pattern(DEMO_START);
+        assert_eq!(e.song.tempo, 156.0, "own patterns keep the tempo");
+    }
+
+    #[cfg(feature = "original-banks")]
+    #[test]
+    fn older_saves_get_the_presets() {
+        let mut old = Song::default();
+        old.patterns = (0..16).map(|i| Pattern::new(&format!("Mine {i}"))).collect();
+        old.kits.truncate(16);
+        let e = Engine::new(old, 44_100.0);
+        assert_eq!(e.song.patterns.len(), PATTERNS);
+        assert_eq!(e.song.patterns[0].name, "Mine 0");
+        assert_eq!(e.song.patterns[16].name, "Preset 001");
+        assert_eq!(e.song.kits.len(), KITS);
+    }
+
+    /// GAIN at the top drives the sound into distortion: the waveform's shape changes, not just its size.
+    #[test]
+    fn gain_maximum_distorts() {
+        let wave = |g: f32| -> Vec<f32> {
+            let mut song = Song::default();
+            song.kit = Kit::default();
+            song.kit.params[0].gain = g;
+            song.volume = 0.3;
+            let mut e = Engine::new(song, 48_000.0);
+            e.hit(0, 1.0);
+            let (mut l, mut r) = (vec![0.0f32; 6_000], vec![0.0f32; 6_000]);
+            e.render_stereo(&mut l, &mut r);
+            let peak = l.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+            l.iter().map(|s| s / peak).collect()
+        };
+        let shape_change = |a: &[f32], b: &[f32]| (a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum::<f32>() / a.len() as f32).sqrt();
+        let clean = wave(0.5);
+        let low = wave(0.3);
+        let driven = wave(1.0);
+        let d_low = shape_change(&clean, &low);
+        let d_max = shape_change(&clean, &driven);
+        println!("shape change: GAIN below centre {d_low:.3}, GAIN maximum {d_max:.3}");
+        assert!(d_low < 0.01, "turning GAIN down must stay clean");
+        assert!(d_max > 0.1, "no distortion at maximum GAIN");
+    }
+
+    #[cfg(feature = "original-banks")]
+    #[test]
+    fn every_original_bank_loads_and_plays() {
+        for (i, (name, _)) in FACTORY_BANKS.iter().enumerate() {
+            let mut song = Song::default();
+            song.load_factory_bank(i);
+            assert_eq!(song.patterns.len(), PATTERNS, "{name}");
+            assert_eq!(song.kits.len(), KITS, "{name}");
+            let named = song.patterns.iter().filter(|p| p.tempo.is_some()).count();
+            assert!(named >= 32, "{name}: only {named} patterns");
+            let mut e = Engine::new(song, 44_100.0);
+            e.start();
+            let (mut l, mut r) = (vec![0.0f32; 88_200], vec![0.0f32; 88_200]);
+            e.render_stereo(&mut l, &mut r);
+            assert!(l.iter().all(|x| x.is_finite()));
+            assert!(l.iter().any(|x| x.abs() > 0.02), "{name}: first pattern is silent");
+        }
+        let mut s = Song::default();
+        s.load_factory_bank(1);
+        assert_eq!(s.bank, "Pharaoh Love");
+        assert_eq!(s.kits[0].name, "Pharaoh Kit 01");
+        assert_eq!(s.patterns[0].name, "Pharaoh Beat 01");
+        s.load_factory_bank(2);
+        assert_eq!(s.kits[0].name, "The Beat Kit");
+        assert_eq!(s.patterns[0].name, "The Beat");
+        s.load_factory_bank(6);
+        assert_eq!(s.kits.iter().filter(|k| !k.name.starts_with("Kit ")).count(), 33, "Techno has 33 kits");
+    }
+
+    #[cfg(feature = "original-banks")]
+    #[test]
+    fn pattern_brings_its_accent_level() {
+        let mut s = Song::default();
+        s.load_factory_bank(2);
+        let want = s.patterns.iter().position(|p| p.accent.unwrap_or(0.0) > 0.5).expect("an accented pattern");
+        let mut e = Engine::new(s, 44_100.0);
+        e.select_pattern(want);
+        assert!(e.song.kit.accent > 0.5);
+    }
+}
+
