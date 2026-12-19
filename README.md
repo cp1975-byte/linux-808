@@ -4,6 +4,14 @@ A Linux rhythm-composer plug-in (VST3 + CLAP) and stand-alone app modelled on th
 11 analog-style voices, a 16/32-step sequencer with variations A–H, AB mode, flam and sub-steps, shuffle,
 accent, per-instrument outputs, MIDI learn, MIDI/WAV export and loadable pattern/kit banks.
 
+![LINUX-808](docs/screenshot.png)
+
+<details><summary>Edit window</summary>
+
+![LINUX-808 edit window](docs/screenshot-edit.png)
+
+</details>
+
 ## Install
 
 Download the package for your distribution from the [Releases](../../releases) page and open it
