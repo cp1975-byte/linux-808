@@ -1,6 +1,7 @@
 //! LINUX-808 stand-alone app (the same engine and panel as the plug-in).
 
 mod audio;
+mod midi;
 
 use eframe::egui;
 use linux808::engine::{Engine, Song};
@@ -37,6 +38,7 @@ struct App {
     screenshot: Option<PathBuf>,
     frame: u32,
     shot_requested: bool,
+    plugin_look: bool,
 }
 
 impl App {
@@ -76,7 +78,9 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.handle_screenshot(ctx);
-        ui::draw(ctx, &self.engine, &mut self.view, Host::Standalone { sound: self.sound });
+        // --plugin-look (checks only): draw the panel as it looks inside a DAW
+        let host = if self.plugin_look { Host::Plugin } else { Host::Standalone { sound: self.sound } };
+        ui::draw(ctx, &self.engine, &mut self.view, host);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -94,6 +98,8 @@ fn main() -> eframe::Result<()> {
     let open_list = args.iter().any(|a| a == "--list");
     let open_panel = args.iter().any(|a| a == "--panel");
     let open_options = args.iter().any(|a| a == "--options");
+    let open_sub_out = args.iter().any(|a| a == "--subout");
+    let plugin_look = args.iter().any(|a| a == "--plugin-look");
     let ab = args.iter().any(|a| a == "--ab");
     let compact = args.iter().any(|a| a == "--compact");
     let screenshot = args.iter().position(|a| a == "--screenshot").and_then(|i| args.get(i + 1)).map(PathBuf::from);
@@ -113,8 +119,10 @@ fn main() -> eframe::Result<()> {
             song.load_factory_bank(i);
         }
     }
-    let engine = Arc::new(Mutex::new(Engine::new(song, audio::SAMPLE_RATE)));
+    let rate = song.options.rate() as f32;
+    let engine = Arc::new(Mutex::new(Engine::new(song, rate)));
     let sound = audio::start(engine.clone());
+    midi::start(engine.clone());
 
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("LINUX-808 — Analog Rhythm Machine")
@@ -144,7 +152,10 @@ fn main() -> eframe::Result<()> {
             if open_options {
                 view.open_options();
             }
-            Ok(Box::new(App { engine, view, sound, screenshot, frame: 0, shot_requested: false }))
+            if open_sub_out {
+                view.open_sub_out();
+            }
+            Ok(Box::new(App { engine, view, sound, screenshot, frame: 0, shot_requested: false, plugin_look }))
         }),
     )
 }

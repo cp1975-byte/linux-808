@@ -180,3 +180,40 @@ Vpp row, and the decay times and frequencies land within 10 % and 3 % of the tab
   per pattern (0–255); 0 means accents add nothing, as in the original.
 - Pattern kit references are almost all 1, so patterns don't switch the kit; in the artist banks
   pattern n and kit n share a name (e.g. "The Beat" / "The Beat Kit").
+
+## SUB OUTPUT panel
+
+- The original opens a modal "SUB OUTPUT" panel from OPTION (ScriptView: panelType subOutA, 11
+  subOutButton controls, instId 0–10, value vm.vs.subOut = one bit per instrument, saved with the
+  project). Each lit button takes that instrument off the main output and onto its own output.
+- LINUX-808 has the same panel (OPTION → Sub Output…), buttons in output order Sub 1–11
+  (BD SD LT MT HT RS CP CH OH CY CB); outputs 1-2 = mix, Sub n = outputs 2n+1 / 2n+2.
+
+## Audit against the original's panels (ScriptView.xml / ScriptViewCommon.xml)
+
+Every panel and control of the original was listed and checked against LINUX-808.
+- Added after the audit:
+  - BANK ◀ ▶ (ManagePatchBank dec/inc).
+  - BANK Import… / Export… (ManagePatchBank import/export). Import reads LINUX-808 banks and the
+    original's .bin bank files. The reader is in bankfile.rs and was checked against all nine
+    converted banks: weak step = level < 64, swing = max(0, (raw − 128) / 127), and empty slots
+    are named "----------------".
+  - SAVE the current pattern or kit into a chosen slot (ManagePatch save,0/1).
+  - MIDI CTRL Input / MIDI CTRL Output (setupButton midiIn/midiOut).
+  - The SUB OUTPUT panel.
+  - Level meter split into L and R bars (barGraphL/R).
+- Already present: Layout, DAW sync, drag & drop as MIDI/audio, Help, About, PANEL
+  (GAIN/PAN/TUNE), LAST STEP / WEAK / FLAM + spacing / SUB STEP + type, SCALE, mute/solo,
+  per-instrument shuffle, TOTAL ACCENT, A–H, the pads, rename, invert wheel.
+- Stand-alone Setup, added later: Sample Rate (44.1 / 48 / 88.2 / 96 kHz, as in the original's four
+  sampleRate values; the output reopens at the new rate) and MIDI Input through the ALSA sequencer
+  (client "LINUX-808", port "MIDI In"; all devices, none, or one device). Checked by sending a
+  note-on 36 and CC 7 with aplaymidi: both arrived and were decoded.
+- Not reproduced: activation/login panels (Roland account).
+
+## TEMPO control
+
+- ◀ ▶ next to the TEMPO display (±1 BPM, Shift ±0.1), TAP (average of the last 2–5 taps,
+  restarting after a 2 s pause), double-click the display to type, drag or scroll as before.
+- In the plug-in the DAW's tempo is used while "Position Lock to DAW" is on. With it off, LINUX-808
+  plays at its own TEMPO (before this change it always took the DAW's tempo).

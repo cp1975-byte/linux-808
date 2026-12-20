@@ -120,7 +120,11 @@ enum Popup {
     Option,
     Help,
     About,
+    SubOut,
 }
+
+/// Stand-alone app: the MIDI devices found (written by its MIDI thread, listed in the Option menu).
+pub static MIDI_DEVICES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// Where the panel runs.
 #[derive(Clone, Copy)]
@@ -152,6 +156,14 @@ pub struct View {
     msg: Option<(String, f64)>,
     bank_name: String,
     confirm: Option<&'static str>,
+    /// A file chooser running in the background: (export?, its answer when it comes).
+    picker: Option<(bool, Arc<Mutex<Option<Result<Option<std::path::PathBuf>, String>>>>)>,
+    /// Memory Select: the slot that SAVE writes the current pattern / kit into (0-based).
+    save_slot: usize,
+    /// TEMPO typed in after a double-click on the display.
+    tempo_text: Option<String>,
+    /// Times of the last TAP presses (seconds).
+    taps: Vec<f64>,
 }
 
 impl View {
@@ -162,6 +174,10 @@ impl View {
     /// Open the Option menu.
     pub fn open_options(&mut self) {
         self.popup = Some(Popup::Option);
+    }
+    /// Open the SUB OUTPUT panel.
+    pub fn open_sub_out(&mut self) {
+        self.popup = Some(Popup::SubOut);
     }
     fn say(&mut self, ui: &egui::Ui, text: impl ToString) {
         self.msg = Some((text.to_string(), ui.input(|i| i.time)));
@@ -188,6 +204,10 @@ impl Default for View {
             msg: None,
             bank_name: String::new(),
             confirm: None,
+            picker: None,
+            save_slot: 0,
+            tempo_text: None,
+            taps: Vec::new(),
         }
     }
 }
@@ -209,6 +229,7 @@ struct Snap {
     now: [(usize, Option<usize>); 12],
     lights: [f32; INSTS],
     meter: f32,
+    meter_lr: [f32; 2],
     host_tempo: Option<f32>,
     learn: Option<String>,
 }
@@ -406,6 +427,7 @@ pub fn draw_in(ui: &mut egui::Ui, engine: &Arc<Mutex<Engine>>, view: &mut View, 
                 now: e.now,
                 lights: e.lights,
                 meter: e.meter,
+                meter_lr: e.meter_lr,
                 host_tempo: e.host_tempo,
                 learn: e.learn.clone(),
             },
@@ -459,6 +481,7 @@ pub fn draw_in(ui: &mut egui::Ui, engine: &Arc<Mutex<Engine>>, view: &mut View, 
     }
 
     popups(ctx, &mut song, &snap, view, host, &mut actions);
+    picker_result(ctx, &mut song, view);
 
     // short message (exports, banks)
     if let Some((text, t0)) = view.msg.clone() {
@@ -525,32 +548,83 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
     let lcd = Color32::from_rgb(8, 8, 8);
     let lcd_text = Color32::from_rgb(255, 120, 60);
     pn.fill(128.0, 145.0, 249.0, 40.0, 4.0, lcd);
-    match host {
-        Host::Plugin => {
-            let t = match &snap.learn {
-                Some(k) => format!("MIDI LEARN  {k}"),
-                None => snap.host_tempo.map(|t| format!("DAW  {t:.1} BPM")).unwrap_or_else(|| "DAW SYNC".into()),
-            };
-            pn.text(140.0, 165.0, Align2::LEFT_CENTER, t, 17.0, lcd_text);
+    // TEMPO (BPM): ◀ ▶ (Shift: 0.1), drag or scroll the display, double-click to type, TAP.
+    // Inside a DAW with "Position Lock to DAW" on, the DAW's tempo rules and is shown instead.
+    let follows_daw = matches!(host, Host::Plugin) && song.daw_lock;
+    if let Some(k) = &snap.learn {
+        pn.text(140.0, 165.0, Align2::LEFT_CENTER, format!("MIDI LEARN  {k}"), 17.0, lcd_text);
+    } else if follows_daw {
+        let t = snap.host_tempo.map(|t| format!("DAW  {t:.1} BPM")).unwrap_or_else(|| "DAW SYNC".into());
+        pn.text(140.0, 165.0, Align2::LEFT_CENTER, t, 17.0, lcd_text);
+    }
+    let r = pn.r(128.0, 145.0, 249.0, 40.0);
+    let resp = ui.interact(r, ui.id().with("tempo"), Sense::click_and_drag());
+    let mut nudge = |song: &mut Song, view: &mut View, ui: &egui::Ui, d: f32| {
+        if follows_daw {
+            view.say(ui, "The DAW sets the tempo. To use your own: OPTION → untick Position Lock to DAW");
+        } else {
+            song.tempo = ((song.tempo + d) * 10.0).round() / 10.0;
         }
-        Host::Standalone { .. } => {
-            // Tempo: drag the display up/down, or scroll.
-            let r = pn.r(128.0, 145.0, 249.0, 40.0);
-            let resp = ui.interact(r, ui.id().with("tempo"), Sense::click_and_drag()).on_hover_text("Tempo: drag up/down or scroll");
-            if resp.dragged() {
-                song.tempo -= resp.drag_delta().y * 0.25;
+    };
+    if follows_daw {
+        resp.on_hover_text("Tempo comes from the DAW (OPTION → Position Lock to DAW)");
+    } else {
+        let resp = resp.on_hover_text("TEMPO: drag up/down or scroll · double-click to type · ◀ ▶ (Shift: 0.1) · TAP");
+        if resp.dragged() {
+            song.tempo -= resp.drag_delta().y * 0.25;
+        }
+        if resp.hovered() {
+            song.tempo += ui.input(|i| i.smooth_scroll_delta.y) * 0.05 * pn.flip;
+        }
+        if resp.double_clicked() {
+            view.tempo_text = Some(format!("{:.1}", song.tempo));
+        }
+        if let Some(text) = view.tempo_text.as_mut() {
+            let edit = egui::TextEdit::singleline(text).font(FontId::monospace(16.0 * pn.s)).desired_width(90.0 * pn.s);
+            let er = ui.put(pn.r(200.0, 151.0, 100.0, 28.0), edit);
+            er.request_focus();
+            if er.lost_focus() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                if let Ok(v) = text.trim().replace(',', ".").parse::<f32>() {
+                    song.tempo = v;
+                }
+                view.tempo_text = None;
             }
-            if resp.hovered() {
-                song.tempo += ui.input(|i| i.smooth_scroll_delta.y) * 0.05 * pn.flip;
-            }
-            song.tempo = song.tempo.clamp(TEMPO_MIN, TEMPO_MAX);
+        } else {
             pn.text(140.0, 165.0, Align2::LEFT_CENTER, format!("TEMPO  {:.1} BPM", song.tempo), 17.0, lcd_text);
         }
     }
+    let fine = ui.input(|i| i.modifiers.shift);
+    let step = if fine { 0.1 } else { 1.0 };
+    if hw_button(ui, pn, "tprev", 389.0, 146.0, 25.0, 18.0, None, "◀").on_hover_text("Slower (Shift: 0.1 BPM)").clicked() {
+        nudge(song, view, ui, -step);
+    }
+    if hw_button(ui, pn, "tnext", 418.0, 146.0, 25.0, 18.0, None, "▶").on_hover_text("Faster (Shift: 0.1 BPM)").clicked() {
+        nudge(song, view, ui, step);
+    }
+    if hw_button(ui, pn, "tap", 389.0, 166.0, 54.0, 17.0, None, "TAP").on_hover_text("Tap the beat a few times to set the tempo").clicked() {
+        let now = ui.input(|i| i.time);
+        if view.taps.last().is_some_and(|&t| now - t > 2.0) {
+            view.taps.clear();
+        }
+        view.taps.push(now);
+        if view.taps.len() > 5 {
+            view.taps.remove(0);
+        }
+        if view.taps.len() >= 2 {
+            let span = view.taps[view.taps.len() - 1] - view.taps[0];
+            let bpm = 60.0 * (view.taps.len() - 1) as f64 / span;
+            nudge(song, view, ui, (bpm as f32 - song.tempo) * if follows_daw { 0.0 } else { 1.0 });
+        }
+    }
+    song.tempo = song.tempo.clamp(TEMPO_MIN, TEMPO_MAX);
     // level meter
-    pn.fill(100.0, 188.0, 343.0, 4.0, 1.0, Color32::from_rgb(90, 90, 90));
-    let m = (snap.meter.max(1e-4).log10() * 20.0 + 48.0).clamp(0.0, 48.0) / 48.0;
-    pn.fill(100.0, 188.0, 343.0 * m, 4.0, 1.0, if snap.meter > 0.95 { LED_ON } else { Color32::from_rgb(180, 60, 50) });
+    // L (upper) and R (lower) bars, as in the original's display
+    for (side, y) in [(0usize, 187.0), (1, 190.5)] {
+        let v = snap.meter_lr[side];
+        pn.fill(100.0, y, 343.0, 3.0, 0.5, Color32::from_rgb(90, 90, 90));
+        let m = (v.max(1e-4).log10() * 20.0 + 48.0).clamp(0.0, 48.0) / 48.0;
+        pn.fill(100.0, y, 343.0 * m, 3.0, 0.5, if v > 0.95 { LED_ON } else { Color32::from_rgb(180, 60, 50) });
+    }
 
     pn.text(86.0, 219.0, Align2::CENTER_CENTER, "PATTERN", 16.0, BLACK);
     pn.fill(128.0, 199.0, 249.0, 40.0, 4.0, lcd);
@@ -1272,6 +1346,7 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
         Popup::Option => "Option",
         Popup::Help => "Help",
         Popup::About => "About",
+        Popup::SubOut => "Sub Output",
     };
     egui::Window::new(title).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_TOP, [0.0, 12.0]).constrain(true).show(ctx, |ui| match p {
         Popup::List => {
@@ -1338,6 +1413,25 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
                     }
                 }
             });
+            // SAVE (as in the original's list): write the current pattern / kit into another slot
+            ui.horizontal(|ui| {
+                let (what, max) = if view.list_kit { ("kit", KITS) } else { ("pattern", PATTERNS) };
+                ui.label(format!("Save the current {what} into slot"));
+                let mut n = view.save_slot.min(max - 1) + 1;
+                ui.add(egui::DragValue::new(&mut n).range(1..=max));
+                view.save_slot = n - 1;
+                let target = if view.list_kit { song.kits[view.save_slot].name.clone() } else { song.patterns[view.save_slot].name.clone() };
+                if ui.button("Save").on_hover_text(format!("Replaces slot {n} ({target})")).clicked() {
+                    let to = view.save_slot;
+                    if view.list_kit {
+                        song.kits[to] = song.kit.clone();
+                        song.kit_index = to;
+                    } else if to != cur {
+                        song.patterns[to] = song.patterns[cur].clone();
+                    }
+                    view.say(ui, format!("Saved into {what} slot {n}"));
+                }
+            });
             ui.horizontal(|ui| {
                 if ui.button("Clear pattern").clicked() {
                     let name = song.patterns[cur].name.clone();
@@ -1372,6 +1466,14 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
                     }
                 });
                 ui.label("MIDI Learn: right-click a knob and choose Learn MIDI CC.");
+                // Setup (as in the original): MIDI CTRL Input / MIDI CTRL Output
+                ui.horizontal(|ui| {
+                    let mut input = !song.options.midi_ctrl_in_off;
+                    if ui.checkbox(&mut input, "MIDI CTRL Input").on_hover_text("MIDI CCs from the DAW move the knobs").changed() {
+                        song.options.midi_ctrl_in_off = !input;
+                    }
+                    ui.checkbox(&mut song.options.midi_ctrl_out, "MIDI CTRL Output").on_hover_text("Moving a knob sends its MIDI CC to the DAW (to record knob moves or drive other gear)");
+                });
                 ui.separator();
                 ui.checkbox(&mut song.daw_lock, "Position Lock to DAW").on_hover_text("Play and stop with the DAW and follow its position");
                 ui.separator();
@@ -1386,37 +1488,56 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
             });
             ui.separator();
             ui.checkbox(&mut song.options.low_cpu, "Optimize for Lower CPU Usage").on_hover_text("The sounds are computed at half rate: less work, slightly duller cymbals and hi-hats");
-            if let Host::Plugin = host {
-                egui::CollapsingHeader::new("Sub Output…").default_open(true).show(ui, |ui| {
-                    ui.label("Ticked instruments leave the main output and play from their own output");
-                    ui.label("(the DAW must use the plug-in's multi-output setup).");
-                    if song.options.sub_out.len() < INSTS {
-                        song.options.sub_out.resize(INSTS, false);
-                    }
-                    egui::Grid::new("subouts").num_columns(4).spacing([14.0, 2.0]).show(ui, |ui| {
-                        let mut order: Vec<usize> = (0..INSTS).collect();
-                        order.sort_by_key(|&i| SUB_OF[i]);
-                        for (n, &i) in order.iter().enumerate() {
-                            ui.checkbox(&mut song.options.sub_out[i], format!("Sub {:>2}  {}", SUB_OF[i] + 1, long_name(&song.kit, i)));
-                            if n % 2 == 1 {
-                                ui.end_row();
-                            }
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        if ui.button("All to sub outputs").clicked() {
-                            song.options.sub_out = vec![true; INSTS];
-                        }
-                        if ui.button("All to main").clicked() {
-                            song.options.sub_out = vec![false; INSTS];
-                        }
-                    });
-                });
-            }
+            ui.horizontal(|ui| {
+                if ui.button("Sub Output…").on_hover_text("Send each sound to its own output in your DAW").clicked() {
+                    view.popup = Some(Popup::SubOut);
+                }
+                let n = (0..INSTS).filter(|&i| song.options.sub(i)).count();
+                ui.weak(if n == 0 { "all sounds on the main output".to_string() } else { format!("{n} sound(s) on their own output") });
+            });
             ui.checkbox(&mut song.options.flip_scroll, "Flip Scroll Direction").on_hover_text("The mouse wheel turns knobs the other way");
             if let Host::Standalone { sound } = host {
                 ui.separator();
                 ui.label(format!("Sound output: {}", sound.unwrap_or("none found")));
+                // Setup (as in the original stand-alone): sample rate, MIDI input
+                ui.horizontal(|ui| {
+                    ui.label("Sample rate:");
+                    let cur = song.options.rate();
+                    egui::ComboBox::from_id_salt("srate").selected_text(format!("{:.1} kHz", cur as f32 / 1000.0)).show_ui(ui, |ui| {
+                        for r in crate::engine::SAMPLE_RATES {
+                            if ui.selectable_label(cur == r, format!("{:.1} kHz", r as f32 / 1000.0)).clicked() {
+                                song.options.sample_rate = r;
+                            }
+                        }
+                    });
+                });
+                ui.horizontal(|ui| {
+                    ui.label("MIDI Input:");
+                    let devices = MIDI_DEVICES.lock().map(|d| d.clone()).unwrap_or_default();
+                    let shown = match song.options.midi_in.as_str() {
+                        "" => "All MIDI devices".to_string(),
+                        "none" => "None".to_string(),
+                        d => d.to_string(),
+                    };
+                    egui::ComboBox::from_id_salt("midiin").selected_text(shown).width(260.0).show_ui(ui, |ui| {
+                        if ui.selectable_label(song.options.midi_in.is_empty(), "All MIDI devices").clicked() {
+                            song.options.midi_in.clear();
+                        }
+                        if ui.selectable_label(song.options.midi_in == "none", "None").clicked() {
+                            song.options.midi_in = "none".into();
+                        }
+                        for d in devices {
+                            if ui.selectable_label(song.options.midi_in == d, &d).clicked() {
+                                song.options.midi_in = d.clone();
+                            }
+                        }
+                    });
+                    let mut input = !song.options.midi_ctrl_in_off;
+                    if ui.checkbox(&mut input, "MIDI CTRL Input").on_hover_text("MIDI CCs move the knobs").changed() {
+                        song.options.midi_ctrl_in_off = !input;
+                    }
+                });
+                ui.weak("MIDI notes play the sounds (36 BD, 38 SD …), 24–31 pick A–H, 32 start, 33 stop.");
                 ui.label("Use LINUX-808 inside your DAW (VST3 and CLAP):");
                 if ui.button("Install plug-in for my DAW").clicked() {
                     match install_plugin() {
@@ -1430,6 +1551,8 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
         }
         Popup::Help => {
             ui.label("Space: START / STOP");
+            ui.label("TEMPO: ◀ ▶ (Shift: 0.1 BPM), TAP, drag or scroll the display, double-click it to type the BPM");
+            ui.label("  (in a DAW the DAW's tempo rules while OPTION → Position Lock to DAW is ticked)");
             ui.label("A–H: choose the variation (Shift-click to chain several)");
             ui.label("INSTRUMENT SELECT: which instrument the 16 lights show while playing");
             ui.label("Pads BD–CH: play the sounds");
@@ -1438,12 +1561,14 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
             ui.label("AB (edit window): A+B, C+D, E+F, G+H play as one 32-step sequence");
             ui.label("Right-click A–H: export the variation as a MIDI or audio file for your DAW");
             ui.label("Right-click a knob (in a DAW): Learn / Forget MIDI CC");
+            ui.label("OPTION → Sub Output… (in a DAW): send each sound to its own output");
             ui.separator();
             ui.label("MIDI notes: 24–31 variation A–H, 32 start, 33 stop, 35/36 BD, 37 RS, 38/40 SD, 39 CP,");
             ui.label("41/43 LT, 42/44 CH, 45/47 MT, 46 OH, 48/50 HT, 49 CY, 51/56 CB,");
             ui.label("62 HC, 63 MC, 64 LC, 70 MA, 75 CL");
             ui.label("Standard MIDI CC: 7 volume, 9 shuffle, 71 accent, 20–29 BD/SD, 46–63 toms/RS/CP/CH, 81–88 OH/CY/CB");
         }
+        Popup::SubOut => sub_out_panel(ui, song, host),
         Popup::About => {
             ui.heading("LINUX-808");
             ui.label("Analog-style rhythm machine — VST3 / CLAP plug-in and stand-alone app for Linux.");
@@ -1456,6 +1581,144 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
     }
 }
 
+/// SUB OUTPUT panel (as in the original): one button per instrument, in output order. A lit button
+/// takes the sound off the main output and plays it from its own stereo output (Sub 1–11).
+fn sub_out_panel(ui: &mut egui::Ui, song: &mut Song, host: Host) {
+    let plugin = matches!(host, Host::Plugin);
+    if song.options.sub_out.len() < INSTS {
+        song.options.sub_out.resize(INSTS, false);
+    }
+    let mut order: Vec<usize> = (0..INSTS).collect();
+    order.sort_by_key(|&i| SUB_OF[i]);
+    ui.label(egui::RichText::new("SUB OUTPUT").color(Color32::from_gray(150)).size(15.0));
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        for &i in &order {
+            let (rect, resp) = ui.allocate_exact_size(Vec2::new(78.0, 92.0), if plugin { Sense::click() } else { Sense::hover() });
+            let on = song.options.sub(i);
+            let p = ui.painter();
+            p.rect_filled(rect, 4.0, Color32::from_gray(0x20));
+            p.text(rect.center_top() + Vec2::new(0.0, 10.0), Align2::CENTER_CENTER, long_name(&song.kit, i), FontId::proportional(10.5), Color32::from_gray(210));
+            let b = Rect::from_center_size(rect.center(), Vec2::new(48.0, 44.0));
+            let (fill, edge) = if on { (Color32::from_rgb(232, 48, 64), Color32::from_rgb(255, 120, 130)) } else { (Color32::from_gray(150), Color32::from_gray(200)) };
+            let fill = if resp.hovered() && plugin { fill.gamma_multiply(1.12) } else { fill };
+            p.rect_filled(b, 4.0, fill);
+            p.rect_stroke(b, 4.0, Stroke::new(1.5_f32, edge), StrokeKind::Inside);
+            let out = if on { format!("SUB {}", SUB_OF[i] + 1) } else { "MAIN".to_string() };
+            p.text(rect.center_bottom() - Vec2::new(0.0, 11.0), Align2::CENTER_CENTER, out, FontId::proportional(11.0), if on { Color32::from_rgb(255, 120, 110) } else { Color32::from_gray(170) });
+            if resp.clicked() {
+                song.options.sub_out[i] = !on;
+            }
+            resp.on_hover_text(format!("{}: {}", long_name(&song.kit, i), if on { format!("own output Sub {} (click for the main output)", SUB_OF[i] + 1) } else { format!("main output (click for its own output Sub {})", SUB_OF[i] + 1) }));
+        }
+    });
+    ui.add_space(4.0);
+    if plugin {
+        ui.horizontal(|ui| {
+            if ui.button("All to their own outputs").clicked() {
+                song.options.sub_out = vec![true; INSTS];
+            }
+            if ui.button("All to the main output").clicked() {
+                song.options.sub_out = vec![false; INSTS];
+            }
+        });
+        ui.label("Lit = the sound leaves the main output and plays from its own stereo output.");
+        ui.label("In your DAW: outputs 1-2 are the main mix, Sub 1 is outputs 3-4, Sub 2 is 5-6 … Sub 11 is 23-24.");
+        ui.weak("The DAW must load the plug-in with its \"Multi-out\" layout (most do this by themselves).");
+    } else {
+        ui.label("Separate outputs only exist when LINUX-808 runs inside your DAW (VST3 or CLAP).");
+        ui.label("The stand-alone app plays every sound through the main output.");
+    }
+}
+
+/// Put a bank (loaded, imported or built in) into memory.
+fn apply_bank(song: &mut Song, b: export::Bank) {
+    song.patterns = b.patterns;
+    song.kits = b.kits;
+    song.normalize();
+    song.kit_index = 0;
+    song.kit = song.kits[0].clone();
+    song.pattern = 0;
+    song.bank = b.name;
+    song.pattern_settings();
+}
+
+/// Every bank BANK ◀ ▶ steps through: the built-in ones, then the saved ones.
+fn bank_choices() -> Vec<(String, Option<usize>)> {
+    let mut v: Vec<(String, Option<usize>)> = crate::engine::FACTORY_BANKS.iter().enumerate().map(|(i, (n, _))| (n.to_string(), Some(i))).collect();
+    v.extend(export::list_banks().into_iter().map(|n| (n, None)));
+    v
+}
+
+/// Load a bank by its place in [`bank_choices`].
+fn load_choice(song: &mut Song, choice: &(String, Option<usize>)) -> Result<(), String> {
+    match choice.1 {
+        Some(0) => {
+            // the preset bank as it starts: with LINUX-808's own patterns and kits after it
+            let f = Song::default();
+            apply_bank(song, export::Bank { name: choice.0.clone(), patterns: f.patterns, kits: f.kits });
+        }
+        Some(i) => song.load_factory_bank(i),
+        None => apply_bank(song, export::load_bank(&choice.0)?),
+    }
+    Ok(())
+}
+
+/// Start the desktop's file chooser for BANK Import (export = false) or Export (export = true).
+fn start_picker(view: &mut View, export: bool, suggested: String) {
+    if view.picker.is_some() {
+        return;
+    }
+    let slot = Arc::new(Mutex::new(None));
+    let out = slot.clone();
+    std::thread::spawn(move || {
+        let r = export::pick_file(export, &suggested);
+        if let Ok(mut o) = out.lock() {
+            *o = Some(r);
+        }
+    });
+    view.picker = Some((export, slot));
+}
+
+/// When the file chooser answers: import or export the bank.
+fn picker_result(ctx: &egui::Context, song: &mut Song, view: &mut View) {
+    let Some((export_mode, slot)) = view.picker.clone() else { return };
+    let answer = slot.lock().ok().and_then(|mut o| o.take());
+    let Some(answer) = answer else {
+        ctx.request_repaint_after(std::time::Duration::from_millis(200));
+        return;
+    };
+    view.picker = None;
+    let now = ctx.input(|i| i.time);
+    let text = match answer {
+        Err(_) => {
+            export::open_folder(&export::bank_dir());
+            "No file chooser on this computer: put bank files (.bin from the original, or .l808bank) in the Banks folder that just opened; they appear under Load…".to_string()
+        }
+        Ok(None) => return,
+        Ok(Some(path)) if export_mode => {
+            let path = if path.extension().is_none() { path.with_extension("l808bank") } else { path };
+            let name = if view.bank_name.trim().is_empty() { song.bank.clone() } else { view.bank_name.trim().to_string() };
+            match export::export_bank_file(song, &name, &path) {
+                Ok(()) => format!("Bank exported: {}", path.display()),
+                Err(e) => format!("Could not export the bank: {e}"),
+            }
+        }
+        Ok(Some(path)) => match export::import_bank_file(&path) {
+            Ok(b) => {
+                let n = b.patterns.iter().filter(|p| !p.name.starts_with("Pattern ")).count();
+                let k = b.kits.iter().filter(|k| !k.name.starts_with("Kit ")).count();
+                apply_bank(song, b);
+                view.bank_name = song.bank.clone();
+                format!("Bank \"{}\" imported: {n} patterns, {k} kits (Save keeps it in your banks)", song.bank)
+            }
+            Err(e) => format!("Could not import {}: {e}", path.display()),
+        },
+    };
+    view.msg = Some((text, now));
+}
+
 /// BANK: all patterns and kits as one file in ~/LINUX-808/Banks (manual p.9–10: NEW / LOAD / SAVE / DELETE).
 fn bank_row(ui: &mut egui::Ui, song: &mut Song, view: &mut View) {
     if view.bank_name.is_empty() {
@@ -1463,7 +1726,30 @@ fn bank_row(ui: &mut egui::Ui, song: &mut Song, view: &mut View) {
     }
     ui.horizontal(|ui| {
         ui.strong("BANK");
-        ui.add(egui::TextEdit::singleline(&mut view.bank_name).char_limit(24).desired_width(140.0));
+        // ◀ ▶: step through the banks (as the original's BANK arrows)
+        for (label, step) in [("◀", -1i32), ("▶", 1)] {
+            if ui.small_button(label).on_hover_text(if step < 0 { "Previous bank" } else { "Next bank" }).clicked() {
+                let all = bank_choices();
+                if !all.is_empty() {
+                    let cur = all.iter().position(|(n, _)| *n == song.bank);
+                    let next = match cur {
+                        Some(c) => (c as i32 + step).rem_euclid(all.len() as i32) as usize,
+                        None => 0,
+                    };
+                    match load_choice(song, &all[next]) {
+                        Ok(()) => {
+                            song.bank = all[next].0.clone();
+                            view.bank_name = song.bank.clone();
+                            view.say(ui, format!("Bank \"{}\"", song.bank));
+                        }
+                        Err(e) => view.say(ui, format!("Could not load the bank: {e}")),
+                    }
+                }
+            }
+            if step < 0 {
+                ui.add(egui::TextEdit::singleline(&mut view.bank_name).char_limit(24).desired_width(140.0));
+            }
+        }
         if ui.button("Save").on_hover_text("Save all patterns and kits as a bank file").clicked() {
             let name = view.bank_name.trim().to_string();
             if name.is_empty() {
@@ -1504,6 +1790,24 @@ fn bank_row(ui: &mut egui::Ui, song: &mut Song, view: &mut View) {
             if !crate::engine::FACTORY_BANKS.is_empty() {
                 ui.separator();
             }
+            let bins = export::list_original_bank_files();
+            if !bins.is_empty() {
+                ui.weak("Bank files from the original (in the Banks folder):");
+                for path in bins {
+                    let label = path.file_stem().and_then(|s| s.to_str()).unwrap_or("?").trim_start_matches('~').to_string();
+                    if ui.selectable_label(song.bank == label, &label).clicked() {
+                        match export::import_bank_file(&path) {
+                            Ok(b) => {
+                                apply_bank(song, b);
+                                view.bank_name = song.bank.clone();
+                                view.say(ui, format!("Bank \"{}\" loaded", song.bank));
+                            }
+                            Err(e) => view.say(ui, format!("Could not load {label}: {e}")),
+                        }
+                    }
+                }
+                ui.separator();
+            }
             ui.weak("Your saved banks:");
             let banks = export::list_banks();
             if banks.is_empty() {
@@ -1531,6 +1835,13 @@ fn bank_row(ui: &mut egui::Ui, song: &mut Song, view: &mut View) {
         }
         if ui.button("Delete").on_hover_text("Delete the saved bank file with this name").clicked() {
             view.confirm = Some("delete");
+        }
+        if ui.button("Import…").on_hover_text("Load a bank file from anywhere: one exported from LINUX-808, or a .bin bank saved by the original plug-in").clicked() {
+            start_picker(view, false, String::new());
+        }
+        if ui.button("Export…").on_hover_text("Save the current patterns and kits as a bank file anywhere (to share or back up)").clicked() {
+            let name = if view.bank_name.trim().is_empty() { song.bank.clone() } else { view.bank_name.trim().to_string() };
+            start_picker(view, true, format!("{name}.l808bank"));
         }
         if ui.button("Folder").clicked() {
             export::open_folder(&export::bank_dir());
@@ -1645,6 +1956,50 @@ mod tests {
         let e = engine.lock().unwrap();
         assert_eq!(e.song.kit_index, 1);
         assert_eq!(e.song.kit.name, e.song.kits[1].name);
+    }
+
+    /// TEMPO ▶ / ◀ change the BPM when LINUX-808 keeps its own tempo; with Position Lock to DAW on,
+    /// the DAW's tempo rules and the buttons leave it alone.
+    #[test]
+    fn tempo_buttons() {
+        for (lock, expect) in [(false, 121.0), (true, 120.0)] {
+            let ctx = egui::Context::default();
+            let mut song = Song::default();
+            song.tempo = 120.0;
+            song.daw_lock = lock;
+            let engine = Arc::new(Mutex::new(Engine::new(song, 44_100.0)));
+            let mut view = View::default();
+            click(&ctx, &engine, &mut view, 430.0, 155.0);
+            assert_eq!(engine.lock().unwrap().song.tempo, expect, "lock {lock}");
+            click(&ctx, &engine, &mut view, 401.0, 155.0);
+            assert_eq!(engine.lock().unwrap().song.tempo, 120.0, "◀ back, lock {lock}");
+        }
+    }
+
+    /// SUB OUTPUT panel: in a DAW the first button (BASS DRUM, Sub 1) switches the bass drum to its own
+    /// output and back; the stand-alone app has no sub outputs, so nothing changes there.
+    #[test]
+    fn sub_out_panel_buttons() {
+        for (host, expect) in [(Host::Plugin, true), (Host::Standalone { sound: None }, false)] {
+            let ctx = egui::Context::default();
+            let mut song = Song::default();
+            let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 400.0));
+            let pos = Pos2::new(47.0, 80.0);
+            let frames = vec![
+                vec![egui::Event::PointerMoved(pos)],
+                vec![egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() }],
+                vec![egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() }],
+                vec![],
+            ];
+            for events in frames {
+                let input = egui::RawInput { screen_rect: Some(screen), events, ..Default::default() };
+                let _ = ctx.run(input, |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| sub_out_panel(ui, &mut song, host));
+                });
+            }
+            assert_eq!(song.options.sub(0), expect, "BD sub output after a click");
+            assert!((1..INSTS).all(|i| !song.options.sub(i)), "only BD should change");
+        }
     }
 
     /// Drag vertically from (x, y) in panel units.

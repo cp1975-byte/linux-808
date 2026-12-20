@@ -1,5 +1,6 @@
 //! LINUX-808 as a VST3 / CLAP instrument plug-in.
 
+pub mod bankfile;
 pub mod engine;
 pub mod export;
 pub mod synth;
@@ -27,6 +28,22 @@ pub fn note_to_inst(note: u8) -> Option<usize> {
         42 | 44 => 10,
         _ => return None,
     })
+}
+
+/// A MIDI note-on, the same in the plug-in and the stand-alone app: 24–31 pick variation A–H,
+/// 32 starts, 33 stops, the drum notes play the instruments.
+pub fn midi_note_on(e: &mut Engine, note: u8, velocity: f32) {
+    match note {
+        24..=31 => e.select_vars(vec![(note - 24) as usize], true),
+        32 => e.start(),
+        33 => e.stop(),
+        _ => {
+            if let Some(i) = note_to_inst(note) {
+                // velocity 100 ≈ a normal step; louder notes push towards accent
+                e.hit(i, (velocity * 127.0 / 100.0).clamp(0.05, 1.5));
+            }
+        }
+    }
 }
 
 /// MIDI CC → knob, through the song's CC map (default: the original's CC table).
@@ -63,6 +80,8 @@ pub struct RitmoParams {
 pub struct Ritmo80 {
     params: Arc<RitmoParams>,
     engine: Arc<Mutex<Engine>>,
+    /// MIDI CTRL Output: the last value sent on each CC.
+    cc_sent: [u8; 128],
 }
 
 impl Default for Ritmo80 {
@@ -71,6 +90,7 @@ impl Default for Ritmo80 {
         Self {
             params: Arc::new(RitmoParams { editor_state: EguiState::from_size(1200, 705), song: SongStore(engine.clone()) }),
             engine,
+            cc_sent: [255; 128],
         }
     }
 }
@@ -124,6 +144,7 @@ impl Plugin for Ritmo80 {
     ];
 
     const MIDI_INPUT: MidiConfig = MidiConfig::MidiCCs;
+    const MIDI_OUTPUT: MidiConfig = MidiConfig::MidiCCs;
     const SAMPLE_ACCURATE_AUTOMATION: bool = false;
 
     type SysExMessage = ();
@@ -184,27 +205,18 @@ impl Plugin for Ritmo80 {
                     break;
                 }
                 match ev {
-                    NoteEvent::NoteOn { note, velocity, .. } => match note {
-                        24..=31 => {
-                            let v = (note - 24) as usize;
-                            e.select_vars(vec![v], true);
-                        }
-                        32 => e.start(),
-                        33 => e.stop(),
-                        _ => {
-                            if let Some(i) = note_to_inst(note) {
-                                // velocity 100 ≈ a normal step; louder notes push towards accent
-                                e.hit(i, (velocity * 127.0 / 100.0).clamp(0.05, 1.5));
-                            }
-                        }
-                    },
+                    NoteEvent::NoteOn { note, velocity, .. } => midi_note_on(&mut e, note, velocity),
                     NoteEvent::MidiCC { cc, value, .. } => {
                         if let Some(key) = e.learn.take() {
                             // MIDI Learn: one CC per knob, and this CC now drives only this knob
                             e.song.cc_map.retain(|l| l.ctl != key && l.cc != cc);
                             e.song.cc_map.push(engine::CcLink { cc, ctl: key });
                         }
-                        apply_cc(&mut e.song, cc, value);
+                        if !e.song.options.midi_ctrl_in_off {
+                            apply_cc(&mut e.song, cc, value);
+                        }
+                        // a knob moved by the DAW isn't echoed back by MIDI CTRL Output
+                        self.cc_sent[(cc & 127) as usize] = (value.clamp(0.0, 1.0) * 127.0).round() as u8;
                     }
                     _ => {}
                 }
@@ -228,6 +240,12 @@ impl Plugin for Ritmo80 {
                 e.render(&mut left[pos..end], &mut right[pos..end], &mut []);
             }
             pos = end;
+        }
+        if e.song.options.midi_ctrl_out {
+            let sent = &mut self.cc_sent;
+            engine::cc_out(&mut e.song, sent, |cc, v| {
+                context.send_event(NoteEvent::MidiCC { timing: 0, channel: 0, cc, value: v as f32 / 127.0 });
+            });
         }
         ProcessStatus::KeepAlive
     }

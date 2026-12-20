@@ -207,11 +207,30 @@ pub struct Options {
     /// Per instrument: play from its own sub output instead of the main output.
     #[serde(default)]
     pub sub_out: Vec<bool>,
+    /// MIDI CTRL Input switched off: incoming MIDI CCs don't move the knobs (Option menu → Setup).
+    #[serde(default)]
+    pub midi_ctrl_in_off: bool,
+    /// MIDI CTRL Output: moving a knob that has a CC sends that CC to the DAW (Option menu → Setup).
+    #[serde(default)]
+    pub midi_ctrl_out: bool,
+    /// Stand-alone MIDI input: "" = every MIDI device, "none" = off, otherwise one device's name.
+    #[serde(default)]
+    pub midi_in: String,
+    /// Stand-alone sample rate (Hz); 0 = 44100. The original offers 44.1 / 48 / 88.2 / 96 kHz.
+    #[serde(default)]
+    pub sample_rate: u32,
 }
+
+/// The stand-alone app's sample rates (the original's Sample Rate menu has four).
+pub const SAMPLE_RATES: [u32; 4] = [44_100, 48_000, 88_200, 96_000];
 
 impl Options {
     pub fn sub(&self, inst: usize) -> bool {
         self.sub_out.get(inst).copied().unwrap_or(false)
+    }
+    /// Stand-alone sample rate in Hz.
+    pub fn rate(&self) -> u32 {
+        if SAMPLE_RATES.contains(&self.sample_rate) { self.sample_rate } else { SAMPLE_RATES[0] }
     }
 }
 
@@ -289,6 +308,22 @@ pub fn control<'a>(song: &'a mut Song, key: &str) -> Option<&'a mut f32> {
         "pan" => &mut p.pan,
         _ => return None,
     })
+}
+
+/// MIDI CTRL Output: for every knob in the CC map whose value (0–127) differs from what was last
+/// sent on its CC, call `send(cc, value)` and remember it.
+pub fn cc_out(song: &mut Song, last: &mut [u8; 128], mut send: impl FnMut(u8, u8)) {
+    for i in 0..song.cc_map.len() {
+        let (cc, key) = (song.cc_map[i].cc, song.cc_map[i].ctl.clone());
+        if let Some(v) = control(song, &key) {
+            let v = (v.clamp(0.0, 1.0) * 127.0).round() as u8;
+            let slot = &mut last[(cc & 127) as usize];
+            if *slot != v {
+                *slot = v;
+                send(cc, v);
+            }
+        }
+    }
 }
 
 /// Apply an incoming MIDI CC through the CC map. Returns true when some knob moved.
@@ -710,8 +745,9 @@ pub struct Engine {
     pub now: [(usize, Option<usize>); TRACKS],
     /// Short light per instrument after it sounded.
     pub lights: [f32; INSTS],
-    /// Output meter (peak).
+    /// Output meter (peak), both sides and left / right (the original shows L and R bars).
     pub meter: f32,
+    pub meter_lr: [f32; 2],
     /// MIDI Learn: the next incoming CC is linked to this control key.
     pub learn: Option<String>,
     /// 1, or 2 when "Optimize for Lower CPU Usage" runs the voices at half rate.
@@ -740,6 +776,7 @@ impl Engine {
             now: [(0, None); TRACKS],
             lights: [0.0; INSTS],
             meter: 0.0,
+            meter_lr: [0.0; 2],
             learn: None,
             rate_div: 1,
             half: [(0.0, 0.0); INSTS],
@@ -885,8 +922,10 @@ impl Engine {
         self.lights[idx] = 1.0;
     }
 
+    /// The DAW's tempo while "Position Lock to DAW" is on, otherwise LINUX-808's own TEMPO.
     fn tempo(&self) -> f64 {
-        self.host_tempo.unwrap_or(self.song.tempo).clamp(TEMPO_MIN, TEMPO_MAX) as f64
+        let t = if self.song.daw_lock { self.host_tempo.unwrap_or(self.song.tempo) } else { self.song.tempo };
+        t.clamp(TEMPO_MIN, TEMPO_MAX) as f64
     }
 
     fn step_samples(&self) -> f64 {
@@ -1004,6 +1043,7 @@ impl Engine {
         }
         let sr = self.sr as f64;
         let mut peak = 0.0f32;
+        let mut peak_lr = [0.0f32; 2];
         // Pan/gain per instrument for this block.
         let mut gl = [0.0f32; INSTS];
         let mut gr = [0.0f32; INSTS];
@@ -1092,6 +1132,8 @@ impl Engine {
             let l = soft_limit(l * volume);
             let r = soft_limit(r * volume);
             peak = peak.max(l.abs()).max(r.abs());
+            peak_lr[0] = peak_lr[0].max(l.abs());
+            peak_lr[1] = peak_lr[1].max(r.abs());
             left[f] = l;
             right[f] = r;
         }
@@ -1100,6 +1142,9 @@ impl Engine {
             *l *= fall;
         }
         self.meter = peak.max(self.meter * fall);
+        for (m, p) in self.meter_lr.iter_mut().zip(peak_lr) {
+            *m = p.max(*m * fall);
+        }
     }
 }
 
@@ -1237,6 +1282,34 @@ mod tests {
             assert!(l2.iter().all(|s| s.is_finite()));
             assert!(ratio > 0.5 && ratio < 1.5, "{:?} changes too much in low-CPU mode ({ratio})", INSTRUMENTS[i]);
         }
+    }
+
+    /// MIDI CTRL Output sends a knob's CC once when it moves, and nothing while it stays put.
+    #[test]
+    fn midi_ctrl_output_sends_moved_knobs() {
+        let mut song = Song::default();
+        let mut last = [255u8; 128];
+        let mut sent = Vec::new();
+        cc_out(&mut song, &mut last, |c, v| sent.push((c, v)));
+        assert_eq!(sent.len(), song.cc_map.len(), "first pass sends every mapped knob");
+        sent.clear();
+        cc_out(&mut song, &mut last, |c, v| sent.push((c, v)));
+        assert!(sent.is_empty(), "nothing moved, nothing sent");
+        song.volume = 1.0;
+        cc_out(&mut song, &mut last, |c, v| sent.push((c, v)));
+        assert_eq!(sent, vec![(7, 127)], "volume is CC 7");
+    }
+
+    /// In a DAW the tempo follows the DAW while Position Lock is on; with it off, TEMPO rules.
+    #[test]
+    fn own_tempo_when_not_locked_to_the_daw() {
+        let mut e = Engine::new(Song::default(), 48_000.0);
+        e.song.tempo = 100.0;
+        e.set_host(None, Some(140.0));
+        e.song.daw_lock = true;
+        assert_eq!(e.tempo(), 140.0);
+        e.song.daw_lock = false;
+        assert_eq!(e.tempo(), 100.0);
     }
 
     #[test]

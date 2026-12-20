@@ -286,6 +286,67 @@ pub fn delete_bank(name: &str) -> Result<(), String> {
     std::fs::remove_file(bank_path(name)).map_err(|e| e.to_string())
 }
 
+/// BANK → Import: a LINUX-808 bank file or a bank file saved by the original plug-in (.bin).
+pub fn import_bank_file(path: &std::path::Path) -> Result<Bank, String> {
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    if crate::bankfile::is_original_bank(&bytes) {
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Imported");
+        let name = stem.trim_start_matches('~').trim();
+        return crate::bankfile::read_original_bank(&bytes, if name.is_empty() { "Imported" } else { name });
+    }
+    let text = String::from_utf8(bytes).map_err(|_| "not a bank file".to_string())?;
+    serde_json::from_str(&text).map_err(|_| "not a bank file".to_string())
+}
+
+/// BANK → Export: the current patterns and kits as a LINUX-808 bank file at `path`.
+pub fn export_bank_file(song: &Song, name: &str, path: &std::path::Path) -> Result<(), String> {
+    let mut kits = song.kits.clone();
+    if let Some(k) = kits.get_mut(song.kit_index) {
+        *k = song.kit.clone();
+    }
+    let b = Bank { name: name.to_string(), patterns: song.patterns.clone(), kits };
+    let json = serde_json::to_string_pretty(&b).map_err(|e| e.to_string())?;
+    std::fs::write(path, json).map_err(|e| e.to_string())
+}
+
+/// Bank files from the original (.bin) put in the Banks folder; listed under BANK → Load….
+pub fn list_original_bank_files() -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(bank_dir())
+        .map(|rd| rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case("bin"))).collect())
+        .unwrap_or_default();
+    v.sort();
+    v
+}
+
+/// The file chooser of the desktop (zenity on GNOME and most others, kdialog on KDE).
+/// Blocks until the person chooses, so call it from a thread. None = cancelled or no chooser.
+pub fn pick_file(save: bool, suggested: &str) -> Result<Option<PathBuf>, String> {
+    let start = bank_dir();
+    let _ = std::fs::create_dir_all(&start);
+    let start_file = start.join(suggested);
+    let tries: Vec<(&str, Vec<String>)> = if save {
+        vec![
+            ("zenity", vec!["--file-selection".into(), "--save".into(), "--confirm-overwrite".into(), "--title=Export bank".into(), format!("--filename={}", start_file.display())]),
+            ("kdialog", vec!["--getsavefilename".into(), start_file.display().to_string(), "*.l808bank".into()]),
+        ]
+    } else {
+        vec![
+            ("zenity", vec!["--file-selection".into(), "--title=Import a bank file".into(), "--file-filter=Bank files (.bin .l808bank) | *.bin *.l808bank".into(), "--file-filter=All files | *".into(), format!("--filename={}/", start.display())]),
+            ("kdialog", vec!["--getopenfilename".into(), start.display().to_string(), "*.bin *.l808bank|Bank files".into()]),
+        ]
+    };
+    for (cmd, args) in tries {
+        match std::process::Command::new(cmd).args(&args).output() {
+            Ok(out) => {
+                let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                return Ok(if out.status.success() && !s.is_empty() { Some(PathBuf::from(s)) } else { None });
+            }
+            Err(_) => continue,
+        }
+    }
+    Err("no file chooser found".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

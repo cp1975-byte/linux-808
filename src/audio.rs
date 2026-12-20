@@ -4,7 +4,6 @@
 
 use linux808::engine::Engine;
 
-pub const SAMPLE_RATE: f32 = 44_100.0;
 use libloading::{Library, Symbol};
 use std::ffi::{c_char, c_int, c_long, c_uint, c_ulong, c_void, CString};
 use std::sync::{Arc, Mutex};
@@ -54,15 +53,15 @@ struct Pulse {
 unsafe impl Send for Pulse {}
 
 impl Pulse {
-    fn open() -> Option<Self> {
+    fn open(rate: u32) -> Option<Self> {
         unsafe {
             let lib = Library::new("libpulse-simple.so.0").ok()?;
             let new: Symbol<PaNew> = lib.get(b"pa_simple_new\0").ok()?;
             let write: Symbol<PaWrite> = lib.get(b"pa_simple_write\0").ok()?;
             let write = *write;
-            let spec = PaSampleSpec { format: 3 /* S16LE */, rate: SAMPLE_RATE as u32, channels: 2 };
+            let spec = PaSampleSpec { format: 3 /* S16LE */, rate, channels: 2 };
             // About 40 ms of buffered sound keeps the pads responsive.
-            let bytes = (SAMPLE_RATE as u32 / 25) * 4;
+            let bytes = (rate / 25) * 4;
             let attr = PaBufferAttr { maxlength: u32::MAX, tlength: bytes, prebuf: u32::MAX, minreq: u32::MAX, fragsize: u32::MAX };
             let app = CString::new("LINUX-808").unwrap();
             let stream = CString::new("Rhythm machine").unwrap();
@@ -99,7 +98,7 @@ struct Alsa {
 unsafe impl Send for Alsa {}
 
 impl Alsa {
-    fn open() -> Option<Self> {
+    fn open(rate: u32) -> Option<Self> {
         unsafe {
             let lib = Library::new("libasound.so.2").ok()?;
             let open: Symbol<SndOpen> = lib.get(b"snd_pcm_open\0").ok()?;
@@ -112,7 +111,7 @@ impl Alsa {
                 return None;
             }
             // S16_LE = 2, RW_INTERLEAVED = 3, 40 ms latency
-            if set(pcm, 2, 3, 2, SAMPLE_RATE as c_uint, 1, 40_000) < 0 {
+            if set(pcm, 2, 3, 2, rate as c_uint, 1, 40_000) < 0 {
                 return None;
             }
             Some(Self { _lib: lib, pcm, writei, recover })
@@ -139,27 +138,59 @@ impl Sink for Alsa {
     }
 }
 
+fn open_sink(rate: u32) -> Option<(Box<dyn Sink>, &'static str)> {
+    if let Some(p) = Pulse::open(rate) {
+        Some((Box::new(p), "PulseAudio / PipeWire"))
+    } else {
+        Alsa::open(rate).map(|a| (Box::new(a) as Box<dyn Sink>, "ALSA"))
+    }
+}
+
 /// Start the sound thread. Returns the name of the sound system in use, or None.
+/// When the Sample Rate option changes, the output is opened again at the new rate.
 pub fn start(engine: Arc<Mutex<Engine>>) -> Option<&'static str> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::Builder::new()
         .name("som".into())
         .spawn(move || {
-            let (mut sink, name): (Box<dyn Sink>, &'static str) = if let Some(p) = Pulse::open() {
-                (Box::new(p), "PulseAudio / PipeWire")
-            } else if let Some(a) = Alsa::open() {
-                (Box::new(a), "ALSA")
-            } else {
+            let mut rate = engine.lock().map(|e| e.song.options.rate()).unwrap_or(44_100);
+            let Some((mut sink, name)) = open_sink(rate) else {
                 let _ = tx.send(None);
                 return;
             };
+            if let Ok(mut e) = engine.lock() {
+                e.set_sample_rate(rate as f32);
+            }
             let _ = tx.send(Some(name));
             let mut l = vec![0.0f32; BLOCK];
             let mut r = vec![0.0f32; BLOCK];
             let mut pcm = vec![0i16; BLOCK * 2];
             loop {
+                let mut want = rate;
                 if let Ok(mut e) = engine.lock() {
-                    e.render_stereo(&mut l, &mut r);
+                    want = e.song.options.rate();
+                    if want == rate {
+                        e.render_stereo(&mut l, &mut r);
+                    }
+                }
+                if want != rate {
+                    drop(sink);
+                    if let Some((s, _)) = open_sink(want) {
+                        sink = s;
+                        rate = want;
+                    } else if let Some((s, _)) = open_sink(rate) {
+                        // the sound card refused the new rate: keep the old one
+                        sink = s;
+                        if let Ok(mut e) = engine.lock() {
+                            e.song.options.sample_rate = rate;
+                        }
+                    } else {
+                        break;
+                    }
+                    if let Ok(mut e) = engine.lock() {
+                        e.set_sample_rate(rate as f32);
+                    }
+                    continue;
                 }
                 for i in 0..BLOCK {
                     pcm[2 * i] = (l[i].clamp(-1.0, 1.0) * 32_000.0) as i16;
