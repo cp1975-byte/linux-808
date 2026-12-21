@@ -36,6 +36,9 @@ at DECAY 0), and the soft clippers (GAIN above the centre, limiter) are not over
 
 ### Since 0.10.0
 
+Page numbers refer to the [TR-808 service notes](https://manuals.fdiskc.com/flat/Roland%20TR-808%20Service%20Manual.pdf)
+(Roland, 1981), linked and not copied here.
+
 **Toms and congas.** One damped resonator each, fitted on the recordings at five TUNE positions. The pitch
 starts a little higher when the ring is loud (diodes across the network, service manual p.6).
 
