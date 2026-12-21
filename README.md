@@ -5,6 +5,8 @@ A Linux rhythm-composer plug-in (VST3 + CLAP) and stand-alone app modelled on th
 accent, per-instrument outputs, MIDI learn, MIDI/WAV export and loadable pattern/kit banks —
 including "LA Electro", a bank of 1980s-style electro-funk grooves and kits made for LINUX-808.
 
+LINUX-808 is based on Roland's original TR-808 plug-in.
+
 ![LINUX-808](docs/screenshot.png)
 
 <details><summary>Edit window</summary>
