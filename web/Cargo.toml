@@ -1,0 +1,23 @@
+[package]
+name = "linux808-web"
+version = "0.9.1"
+edition = "2021"
+
+# The sound engine of the plug-in, compiled for the web app in docs/app. Build with ./build.sh.
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+original-banks = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+panic = "abort"
+strip = true
+
+[workspace]

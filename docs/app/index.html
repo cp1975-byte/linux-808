@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LINUX-808</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="A drum machine for your phone. Every sound is synthesised, nothing is a sample.">
+<meta name="theme-color" content="#17245e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="LINUX-808">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preload" href="rokkitt.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="app">
+  <header>
+    <button id="play" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="go" d="M7 4l14 8-14 8z"/><path class="halt" d="M6 6h12v12H6z"/></svg></button>
+    <label class="pick"><select id="pattern"></select></label>
+    <div class="tempo">
+      <button id="slower">−</button>
+      <button id="tap"><b id="bpm">120</b><small data-t="tap"></small></button>
+      <button id="faster">+</button>
+    </div>
+  </header>
+  <section id="voices"></section>
+  <section id="grid"></section>
+  <nav id="vars"></nav>
+  <section id="deck">
+    <div role="tablist" id="tabs">
+      <button role="tab" id="tab-sound" aria-controls="sound" data-t="sound"></button>
+      <button role="tab" id="tab-steps" aria-controls="steps" data-t="steps"></button>
+      <button role="tab" id="tab-song" aria-controls="song" data-t="song"></button>
+    </div>
+    <div role="tabpanel" id="sound" aria-labelledby="tab-sound"></div>
+    <div role="tabpanel" id="steps" aria-labelledby="tab-steps"></div>
+    <div role="tabpanel" id="song" aria-labelledby="tab-song"></div>
+  </section>
+</main>
+<div id="note" role="status"></div>
+<dialog id="ask"><p></p><div><button value="no" data-t="cancel"></button><button value="yes" class="strong"></button></div></dialog>
+<input type="file" id="file" hidden>
+<script type="module" src="app.js"></script>
+</body>
+</html>

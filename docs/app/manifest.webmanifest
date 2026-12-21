@@ -1,0 +1,2 @@
+{"name":"LINUX-808","short_name":"LINUX-808","description":"A drum machine with every sound synthesised.","start_url":"./","scope":"./","display":"standalone","background_color":"#17245e","theme_color":"#17245e",
+"icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}
