@@ -13,8 +13,9 @@
 
 use std::f32::consts::{PI, TAU};
 
-/// The six square oscillators that feed hats, cymbal and cowbell (Hz).
-pub const METAL_FREQS: [f32; 6] = [205.3, 304.4, 369.6, 522.7, 540.0, 800.0];
+/// The six square oscillators that feed hats, cymbal and cowbell (Hz). The first four were read from
+/// recordings of a real machine (MECHANICS.md); the last two are the service manual's cowbell pair.
+pub const METAL_FREQS: [f32; 6] = [210.2, 284.0, 345.4, 486.2, 540.0, 800.0];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Inst {
@@ -71,14 +72,20 @@ impl Noise {
     pub fn new(seed: u32) -> Self {
         Self(seed.max(1), 1.0)
     }
+    /// Next value, −1..1, scaled for the voice's sample rate.
     #[inline]
     pub fn next(&mut self) -> f32 {
+        self.unit() * self.1
+    }
+    /// Next value, −1..1.
+    #[inline]
+    pub fn unit(&mut self) -> f32 {
         let mut x = self.0;
         x ^= x << 13;
         x ^= x >> 17;
         x ^= x << 5;
         self.0 = x;
-        ((x as f32 / u32::MAX as f32) * 2.0 - 1.0) * self.1
+        (x as f32 / u32::MAX as f32) * 2.0 - 1.0
     }
 }
 
@@ -145,28 +152,171 @@ impl Resonator {
 }
 
 /// Six square-wave oscillators summed (the "metal" source).
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct Metal {
     phase: [f32; 6],
+    blep: Blep,
 }
 impl Metal {
-    #[inline]
-    fn next(&mut self, sr: f32, only: Option<[usize; 2]>) -> f32 {
-        let mut s = 0.0;
-        for (i, (p, f)) in self.phase.iter_mut().zip(METAL_FREQS.iter()).enumerate() {
-            *p += f / sr;
-            if *p >= 1.0 {
-                *p -= 1.0;
-            }
-            if let Some(o) = only {
-                if i != o[0] && i != o[1] {
-                    continue;
-                }
-            }
-            s += if *p < 0.5 { 1.0 } else { -1.0 };
-        }
-        s
+    fn new() -> Self {
+        Self { phase: [0.0; 6], blep: Blep::new() }
     }
+    /// The oscillators never stop in the machine, so a hit finds them at any point of their cycle.
+    fn scatter(&mut self, noise: &mut Noise) {
+        for p in self.phase.iter_mut() {
+            *p = (noise.unit() * 0.5 + 0.5).clamp(0.0, 0.999);
+        }
+    }
+    #[inline]
+    fn next(&mut self, sr: f32) -> f32 {
+        let mut s = 0.0;
+        for (p, f) in self.phase.iter_mut().zip(METAL_FREQS.iter()) {
+            s += square(p, f / sr, 1.0, &mut self.blep);
+        }
+        self.blep.next(s)
+    }
+}
+
+/// Band-limited step: a square wave drawn sample by sample folds its upper harmonics back into the
+/// audible range (aliasing). Every edge is instead replaced by a windowed-sinc step.
+const BLEP_HALF: usize = 16;
+const BLEP_RES: usize = 128;
+/// (band-limited step − ideal step) from −BLEP_HALF to +BLEP_HALF samples around the edge.
+fn blep_table() -> &'static [f32] {
+    static T: std::sync::OnceLock<Vec<f32>> = std::sync::OnceLock::new();
+    T.get_or_init(|| {
+        let n = 2 * BLEP_HALF * BLEP_RES;
+        let mut acc = 0.0f64;
+        let mut step = vec![0.0f64; n + 1];
+        let f = |i: f64| {
+            let x = i / BLEP_RES as f64 - BLEP_HALF as f64;
+            let c = 0.86; // cutoff, as a part of Nyquist
+            let sinc = if x.abs() < 1e-9 { c } else { (std::f64::consts::PI * c * x).sin() / (std::f64::consts::PI * x) };
+            let u = std::f64::consts::PI * x / BLEP_HALF as f64;
+            sinc * (0.42 + 0.5 * u.cos() + 0.08 * (2.0 * u).cos())
+        };
+        for i in 1..=n {
+            acc += f(i as f64 - 0.5);
+            step[i] = acc;
+        }
+        (0..=n).map(|i| (step[i] / acc - if i >= n / 2 { 1.0 } else { 0.0 }) as f32).collect()
+    })
+}
+
+/// Turns naive two-level waves into band-limited ones, BLEP_HALF samples late.
+#[derive(Clone)]
+pub struct Blep {
+    table: &'static [f32],
+    fix: [f32; 2 * BLEP_HALF],
+    dry: [f32; BLEP_HALF],
+    pos: usize,
+}
+impl Blep {
+    pub fn new() -> Self {
+        Self { table: blep_table(), fix: [0.0; 2 * BLEP_HALF], dry: [0.0; BLEP_HALF], pos: 0 }
+    }
+    /// An edge of size `height` that happened `ago` (0..1) samples before the current one.
+    #[inline]
+    fn edge(&mut self, height: f32, ago: f32) {
+        let mid = BLEP_HALF * BLEP_RES;
+        for k in 0..2 * BLEP_HALF {
+            let x = (k as f32 + ago) * BLEP_RES as f32;
+            let i = (x as usize).min(2 * mid - 1);
+            // Do not interpolate across the jump in the middle of the table.
+            let next = if i + 1 == mid { self.table[mid] + 1.0 } else { self.table[i + 1] };
+            let v = self.table[i] + (next - self.table[i]) * (x - i as f32);
+            self.fix[(self.pos + k) % (2 * BLEP_HALF)] += height * v;
+        }
+    }
+    #[inline]
+    pub fn next(&mut self, naive: f32) -> f32 {
+        let d = self.pos % BLEP_HALF;
+        let out = self.dry[d] + std::mem::take(&mut self.fix[self.pos]);
+        self.dry[d] = naive;
+        self.pos = (self.pos + 1) % (2 * BLEP_HALF);
+        out
+    }
+}
+
+/// An edge of a single pulse, on the current sample.
+pub fn square_pulse_edge(blep: &mut Blep, height: f32) {
+    blep.edge(height, 0.0);
+}
+
+/// One step of a ±1 square wave; its edges go to `blep`, scaled by `gain`.
+#[inline]
+fn square(phase: &mut f32, inc: f32, gain: f32, blep: &mut Blep) -> f32 {
+    let before = *phase;
+    *phase += inc;
+    if before < 0.5 && *phase >= 0.5 {
+        blep.edge(-2.0 * gain, (*phase - 0.5) / inc);
+    }
+    if *phase >= 1.0 {
+        *phase -= 1.0;
+        blep.edge(2.0 * gain, *phase / inc);
+    }
+    if *phase < 0.5 { gain } else { -gain }
+}
+
+/// The bass drum's bridged-T as a rotating pair: its pitch can move while it rings without changing
+/// its level, and a new hit adds to whatever is still ringing, as in the circuit.
+#[derive(Clone, Default)]
+struct Ring {
+    c: f32,
+    s: f32,
+}
+impl Ring {
+    #[inline]
+    fn tick(&mut self, freq: f32, decay: f32, sr: f32) -> f32 {
+        let (sn, cs) = (TAU * freq / sr).sin_cos();
+        let (c, s) = (self.c, self.s);
+        self.c = (c * cs - s * sn) * decay;
+        self.s = (s * cs + c * sn) * decay;
+        self.s
+    }
+}
+
+/// Snare heads, measured on the recordings with SNAPPY at 0: two damped sines, 172 Hz (28.4 ms) and
+/// 339.6 Hz (9 ms). For TONE at 0, 2.5, 5, 7.5, 10: amplitude and phase (degrees) of each.
+const SD_LOW: [(f32, f32); 5] = [(0.96, -65.0), (0.85, -74.0), (0.56, -83.0), (0.29, -104.0), (0.19, -146.0)];
+const SD_HIGH: [(f32, f32); 5] = [(0.18, 124.0), (0.35, 175.0), (0.78, 196.0), (1.13, 202.0), (1.34, 205.0)];
+const SD_LOW_HZ: f32 = 172.0;
+const SD_HIGH_HZ: f32 = 339.6;
+/// Length of the trigger pulse that drives the heads.
+const SD_PULSE: f32 = 0.0011;
+/// Loudness of the snappy noise against the heads.
+const SD_SNAP: f32 = 3.1;
+/// Loudness of the heads along TONE, against TONE at 5.
+const SD_LOUD: [f32; 5] = [1.27, 1.05, 1.0, 1.135, 1.46];
+
+/// Resonator state at the end of the pulse for one snare head.
+fn sd_kick(tone: f32, table: &[(f32, f32); 5], hz: f32, tau: f32) -> (f32, f32) {
+    let x = tone.clamp(0.0, 1.0) * 4.0;
+    let i = (x as usize).min(3);
+    let at = |k: usize| {
+        let (a, ph) = table[k];
+        let w = ph.to_radians() + TAU * hz * SD_PULSE;
+        let a = a * (-SD_PULSE / tau).exp();
+        (a * w.cos(), a * w.sin())
+    };
+    let (a, b, m) = (at(i), at(i + 1), x - i as f32);
+    (a.0 + (b.0 - a.0) * m, a.1 + (b.1 - a.1) * m)
+}
+
+/// Straight lines through five points measured at 0, 2.5, 5, 7.5 and 10.
+#[inline]
+fn five_lin(k: f32, y: [f32; 5]) -> f32 {
+    let x = k.clamp(0.0, 1.0) * 4.0;
+    let i = (x as usize).min(3);
+    y[i] + (y[i + 1] - y[i]) * (x - i as f32)
+}
+
+/// Knob → value through five points measured at 0, 2.5, 5, 7.5 and 10, on a log scale.
+#[inline]
+fn five(k: f32, y: [f32; 5]) -> f32 {
+    let x = k.clamp(0.0, 1.0) * 4.0;
+    let i = (x as usize).min(3);
+    y[i] * (y[i + 1] / y[i]).powf(x - i as f32)
 }
 
 #[inline]
@@ -220,7 +370,7 @@ pub const VPP_ACCENT: [f32; 16] = [10.0, 10.0, 12.0, 11.0, 12.0, 10.0, 12.0, 12.
 pub const VOLT: f32 = 0.25;
 /// Peak of each voice's raw waveform at default knobs (measured by the `raw_peaks` test),
 /// so that the output matches the Vpp table.
-pub const RAW_PEAK: [f32; 16] = [0.912, 1.439, 0.984, 0.973, 0.974, 1.054, 0.261, 0.451, 0.72, 0.139, 0.104, 0.986, 0.983, 0.985, 0.99, 0.982];
+pub const RAW_PEAK: [f32; 16] = [0.954, 1.425, 0.984, 0.98, 0.967, 1.054, 0.313, 0.733, 0.421, 0.122, 0.139, 0.985, 0.982, 0.984, 0.99, 0.995];
 
 /// Trigger pulse: about 1 ms, the same for every voice.
 const PULSE: f32 = 0.001;
@@ -243,8 +393,21 @@ pub struct Voice {
     f2: Biquad,
     f3: Biquad,
     f4: Biquad,
+    f5: Biquad,
     noise: Noise,
     metal: Metal,
+    /// Cowbell squares.
+    blep: Blep,
+    /// Bass drum resonator.
+    ring: Ring,
+    /// Snare heads, and whether this hit has already been passed on to them.
+    heads: [Ring; 2],
+    struck: bool,
+    /// One-pole low-pass state (bass drum TONE).
+    lp: f32,
+    /// Last output, and the small gap a new hit has to close without a click (bass drum).
+    last: f32,
+    gap: f32,
     choke: f32,
     ph: f32,
     ph2: f32,
@@ -269,8 +432,16 @@ impl Voice {
             f2: Biquad::default(),
             f3: Biquad::default(),
             f4: Biquad::default(),
+            f5: Biquad::default(),
             noise: Noise::new(seed),
-            metal: Metal::default(),
+            metal: Metal::new(),
+            blep: Blep::new(),
+            ring: Ring::default(),
+            heads: [Ring::default(), Ring::default()],
+            struck: true,
+            lp: 0.0,
+            last: 0.0,
+            gap: 0.0,
             choke: 1.0,
             ph: 0.0,
             ph2: 0.0,
@@ -292,6 +463,8 @@ impl Voice {
     /// Start the sound. `velocity` scales the VCA (1 = normal step), `accent` is the extra accent level.
     pub fn trigger(&mut self, p: VoiceParams, alt: bool, velocity: f32, accent: f32) {
         let sr = self.sr;
+        let ringing = self.active && alt == self.alt;
+        let old_amp = self.amp;
         self.p = p;
         self.alt = alt;
         self.active = true;
@@ -299,9 +472,12 @@ impl Voice {
         self.choke = 1.0;
         // A real resonator is not reset between hits, so a fast retrigger overlaps naturally.
         // Analogue parts drift: up to ±0.25 % pitch per hit.
-        self.drift = 1.0 + self.noise.next() * 0.0025;
-        self.ph = 0.0;
-        self.ph2 = 0.0;
+        self.drift = 1.0 + self.noise.unit() * 0.0025;
+        if !ringing {
+            self.metal.scatter(&mut self.noise);
+            self.ph = (self.noise.unit() * 0.5 + 0.5).clamp(0.0, 0.999);
+            self.ph2 = (self.noise.unit() * 0.5 + 0.5).clamp(0.0, 0.999);
+        }
         // Service manual p.14: output Vpp at normal and at full accent. LEVEL follows a squared law,
         // `accent` is the ACCENT knob (0 = no accent on this step).
         let k = voice_index(self.inst, alt);
@@ -309,15 +485,26 @@ impl Voice {
         let acc_mult = 1.0 + accent.clamp(0.0, 1.0) * (ratio - 1.0);
         self.gain = p.level * p.level * velocity;
         self.amp = self.gain * acc_mult * VPP_NORMAL[k] * 0.5 * VOLT / RAW_PEAK[k];
+        // What still rings keeps its loudness when the new hit has another level or accent.
+        let keep = if ringing && self.amp > 1e-6 { (old_amp / self.amp).min(4.0) } else { 0.0 };
+        for x in [&mut self.r1.y1, &mut self.r1.y2, &mut self.r2.y1, &mut self.r2.y2, &mut self.ring.c, &mut self.ring.s, &mut self.lp] {
+            *x *= keep;
+        }
+        for h in self.heads.iter_mut() {
+            h.c *= keep;
+            h.s *= keep;
+        }
         match self.inst {
             Inst::Bd => {
-                // TONE: low-pass on the output, from a dull thump to an audible click.
-                self.f1 = Biquad::lowpass(200.0 * 25f32.powf(p.tone), 0.6, sr);
+                // The trigger adds to the resonator; it is not reset, so fast hits interact.
+                self.ring.c += 0.9;
+                self.gap = if ringing { f32::NAN } else { 0.0 };
             }
             Inst::Sd => {
-                // Snappy: white noise, high-passed; TONE also opens the top of the noise.
-                self.f1 = Biquad::highpass(1800.0, 0.7, sr);
-                self.f2 = Biquad::lowpass(4000.0 + p.tone * 8000.0, 0.6, sr);
+                // Snappy: white noise, high-passed. The heads are struck in `next`, when the pulse ends.
+                self.struck = false;
+                self.f1 = Biquad::highpass(2000.0, 0.8, sr);
+                self.f2 = Biquad::lowpass(8500.0, 0.5, sr);
             }
             Inst::Lt | Inst::Mt | Inst::Ht => {
                 // Pink-ish noise (low-passed white) mixed in as artificial reverberation.
@@ -332,26 +519,28 @@ impl Voice {
                     self.f1 = Biquad::highpass(5000.0, 0.9, sr);
                 } else {
                     // CP: white noise through the band-pass filter IC21, then two VCAs.
-                    self.f1 = Biquad::bandpass(1000.0, 1.8, sr);
-                    self.f3 = Biquad::lowpass(5000.0, 0.7, sr);
+                    self.f1 = Biquad::bandpass(1150.0, 1.35, sr);
+                    self.f3 = Biquad::lowpass(16000.0, 0.6, sr);
                 }
             }
             Inst::Cb => {
                 // The two squares are mixed by the filter IC2.
-                self.f1 = Biquad::bandpass(2640.0, 1.4, sr);
-                self.f2 = Biquad::lowpass(5000.0, 0.7, sr);
+                self.f1 = Biquad::bandpass(880.0, 1.9, sr);
             }
             Inst::Cy => {
                 // IC3 splits the metal into a low range and a high range; the high range is split again.
-                self.f1 = Biquad::bandpass(3440.0, 2.0, sr);
+                self.f1 = Biquad::bandpass(3100.0, 2.0, sr);
                 self.f2 = Biquad::bandpass(7100.0, 2.0, sr);
-                self.f3 = Biquad::highpass(9000.0, 0.7, sr);
-                self.f4 = Biquad::highpass(5000.0, 0.7, sr);
+                self.f3 = Biquad::bandpass(11500.0, 1.8, sr);
+                self.f5 = Biquad::highpass(4500.0, 0.8, sr);
+                self.f4 = Biquad::highpass(2500.0, 1.0, sr);
             }
             Inst::Oh | Inst::Ch => {
                 // High-range component of the metal, then the hi-hat filter (Q26 / Q31).
-                self.f1 = Biquad::bandpass(7100.0, 2.0, sr);
-                self.f2 = Biquad::highpass(6500.0, 0.7, sr);
+                // The closed hat's filter sits higher than the open hat's.
+                let (centre, q, low) = if self.inst == Inst::Ch { (10500.0, 1.0, 8000.0) } else { (7300.0, 2.0, 6500.0) };
+                self.f1 = Biquad::bandpass(centre, q, sr);
+                self.f2 = Biquad::highpass(low, 0.7, sr);
             }
         }
     }
@@ -381,35 +570,52 @@ impl Voice {
         let d = self.drift;
         let (out, done) = match self.inst {
             Inst::Bd => {
-                // 56 Hz bridged-T. Right after the trigger the time constant is halved, so it rings
-                // half a cycle at twice the frequency, then a re-trigger starts the decaying 56 Hz wave.
-                let f0 = 56.0 * tune_ext(p.tune) * d;
-                let t1 = 1.0 / (4.0 * f0);
-                // 0.82: the output filter and saturation lengthen the audible tail; this keeps the measured time on the table.
-                let tau = decay_tau(tri_log(p.decay, 50.0, 300.0, 800.0)) * 0.82;
-                let wave = if t < t1 {
-                    (TAU * 2.0 * f0 * t).sin()
-                } else {
-                    self.ph += f0 / sr;
-                    -(TAU * self.ph).sin() * (-(t - t1) / tau).exp()
-                };
-                let click = pulse * 0.6;
-                let s = self.f1.process(wave + click);
-                ((s * 1.4).tanh(), t > t1 + tau * 7.0)
+                // Bridged-T. While the trigger pulse is on (6 ms) it rings about three times higher.
+                // Then the pitch falls from 63 Hz to 50 Hz as the ring gets quieter; the
+                // service manual's 56 Hz is what the first cycles show.
+                let k = tune_ext(p.tune) * d;
+                let tau = five(p.decay, [0.012, 0.050, 0.155, 0.270, 0.430]);
+                let level = (self.ring.c * self.ring.c + self.ring.s * self.ring.s) / 0.81;
+                let f = if t < 0.006 { 166.0 } else { 50.0 * (1.0 + 0.29 * level.min(1.5) * env(t, 0.085)) };
+                let decay = if t < 0.012 { 1.0 } else { (-1.0 / (tau * sr)).exp() };
+                let y = self.ring.tick(f * k, decay, sr);
+                // The transistor stage is not symmetrical: the lower half swings further.
+                let wave = y - 0.1 * y * y;
+                // TONE: a one-pole low-pass, from a dull thump to an audible click.
+                let a = 1.0 - (-TAU * five(p.tone, [480.0, 560.0, 950.0, 2000.0, 7000.0]) / sr).exp();
+                self.lp += a * (wave + pulse * 0.45 - self.lp);
+                ((self.lp * 0.6).tanh() / 0.6, t > 0.05 && level < 1e-7)
             }
             Inst::Sd => {
-                // Two bridged-T networks: fundamental 238 Hz and harmonic 476 Hz, 60 ms decay.
-                // TONE (VR8) sets their ratio, SNAPPY (VR9) the snare-wire noise.
+                // Two bridged-T networks. During the pulse the output follows the trigger; when it
+                // ends the networks ring freely. TONE (VR8) sets how hard each one is driven.
                 let k = tune_ext(p.tune) * d;
-                let tau = decay_tau(60.0);
-                let lo = self.r1.tick(imp, 238.0 * k, tau, sr);
-                let hi = self.r2.tick(imp, 476.0 * k, tau * 0.8, sr);
-                let heads = lo * (1.0 - 0.6 * p.tone) + hi * (0.25 + 0.6 * p.tone);
+                let (tl, th) = (0.0284, 0.0090);
+                if !self.struck && t >= SD_PULSE {
+                    self.struck = true;
+                    let (c, s) = sd_kick(p.tone, &SD_LOW, SD_LOW_HZ, tl);
+                    self.heads[0].c += c;
+                    self.heads[0].s += s;
+                    let (c, s) = sd_kick(p.tone, &SD_HIGH, SD_HIGH_HZ, th);
+                    self.heads[1].c += c;
+                    self.heads[1].s += s;
+                }
+                let low = self.heads[0].tick(SD_LOW_HZ * k, (-1.0 / (tl * sr)).exp(), sr);
+                let high = self.heads[1].tick(SD_HIGH_HZ * k, (-1.0 / (th * sr)).exp(), sr);
+                let push = if t < SD_PULSE + 0.0002 {
+                    let up = 1.0 - (-t / (0.00012 + 0.00028 * p.tone)).exp();
+                    let off = ((SD_PULSE + 0.0002 - t) / 0.0002).clamp(0.0, 1.0);
+                    -(0.92 - 0.2 * p.tone) * up * off
+                } else {
+                    0.0
+                };
                 let n = self.f2.process(self.f1.process(self.noise.next()));
-                // Snappy envelope in three falls (plug-in: Sd Snappy Fall0/1/2).
-                let fall = 0.55 * env(t, 0.006) + 0.3 * env(t, 0.035) + 0.15 * env(t, 0.11 + p.decay * 0.1);
-                let snap = n * fall * p.snappy * 1.6;
-                (heads + snap, t > 0.8)
+                // Snappy: a steady fall that quickens after 75 ms, on the knob's measured curve.
+                let q = 2f32.powf((p.decay - 0.5) * 2.0);
+                let u = t / q;
+                let fall = (t / 0.0025).min(1.0) * env(u, five_lin(p.snappy, [0.028, 0.028, 0.030, 0.035, 0.041])) * env((u - 0.075).max(0.0), 0.060);
+                let snap = n * fall * five_lin(p.snappy, [0.0, 0.045, 0.37, 0.69, 1.0]) * SD_SNAP;
+                ((low + high + push) * five_lin(p.tone, SD_LOUD) + snap, t > 0.8)
             }
             Inst::Lt | Inst::Mt | Inst::Ht => {
                 // Bridged-T with diodes: the pitch starts higher and falls as the ring dies away.
@@ -456,41 +662,56 @@ impl Voice {
                     (n * e, t > 0.2)
                 } else {
                     let n = self.f1.process(self.noise.next());
-                    // Sawtooth VCA (IC22): three slaps inside the 30 ms pulse, converted exponentially.
-                    let saw = if t < 0.030 { 1.0 - (t % 0.010) / 0.010 } else { 0.0 };
-                    let saw = (saw * 3.0).exp_m1() / 3f32.exp_m1();
-                    // Reverb VCA (Q70): the long envelope, 100 ms.
-                    let tail = env(t, decay_tau(100.0 * 2f32.powf((p.decay - 0.5) * 2.0)));
-                    (self.f3.process(n * (saw + tail * 0.45)), t > 1.0)
+                    // Sawtooth VCA (IC22): three slaps 11.5 ms apart, then the main clap.
+                    let u = if t < 0.0345 { t % 0.0115 } else { t - 0.0345 };
+                    let slap = if t < 0.0345 { env(u, 0.0045) } else { env(u, 0.013) };
+                    // Reverb VCA (Q70): the long, quiet envelope behind it.
+                    let k = 2f32.powf((p.decay - 0.5) * 2.0);
+                    let tail = if t < 0.0345 { 0.0 } else { 0.22 * env(u, 0.040 * k) + 0.03 * env(u, 0.2 * k) };
+                    (self.f3.process(n * (slap + tail)), t > 1.5)
                 }
             }
             Inst::Cb => {
                 // Two squares, 540 Hz and 800 Hz, each through its own VCA, mixed by IC2.
                 let k = tune_ext(p.tune) * d;
-                self.ph = (self.ph + 540.0 * k / sr).fract();
-                self.ph2 = (self.ph2 + 800.0 * k / sr).fract();
-                let sq = (if self.ph < 0.5 { 1.0 } else { -1.0 }) + (if self.ph2 < 0.5 { 1.0 } else { -1.0 });
-                // R82/C34 with C9: an abrupt drop right after the attack, then the 50 ms decay.
-                let e = 0.6 * env(t, 0.004) + 0.4 * env(t, decay_tau(50.0 * 2f32.powf((p.decay - 0.5) * 2.0)));
-                (self.f2.process(self.f1.process(sq * 0.5)) * e, t > 0.6)
+                let sq = square(&mut self.ph, METAL_FREQS[4] * k / sr, 0.31, &mut self.blep)
+                    + square(&mut self.ph2, METAL_FREQS[5] * k / sr, 0.5, &mut self.blep);
+                let sq = self.blep.next(sq);
+                // R82/C34 with C9: an abrupt drop right after the attack, then a long quiet tail.
+                let q = 2f32.powf((p.decay - 0.5) * 2.0);
+                let e = (t / 0.001).min(1.0) * (0.81 * env(t, 0.014 * q) + 0.19 * env(t, 0.095 * q));
+                (self.f1.process(sq) * e, t > 1.5)
             }
             Inst::Cy => {
-                let m = self.metal.next(sr, None) / 6.0;
-                let tau = decay_tau(tri_log(p.decay, 350.0, 800.0, 1200.0));
-                let low = self.f1.process(m) * env(t, tau * 0.95);
-                let hi = self.f2.process(m);
-                let mid = self.f4.process(hi) * env(t, tau); // Q17: controllable decay
-                let top = self.f3.process(hi) * env(t, decay_tau(150.0)); // Q16: highest, short
-                // TONE (VR4): level ratio of the three ranges.
-                ((low * (1.2 - p.tone) + mid * (0.4 + 0.8 * p.tone) + top * 0.5) * 2.5, t > tau * 7.0)
+                // Three bands, each a quick strike plus a ring whose length follows DECAY.
+                let m = self.metal.next(sr) / 6.0;
+                let dk = p.decay;
+                let low = self.f4.process(self.f1.process(m));
+                let high = self.f5.process(m);
+                let mid = self.f2.process(high);
+                let top = self.f3.process(high);
+                let strike = env(t, 0.035);
+                let db = |v: f32| 10f32.powf(v / 20.0);
+                let e_low = db(-14.0 * p.tone) * env(t, five(dk, [0.42, 0.65, 0.95, 1.15, 1.35]));
+                let e_mid = db(-12.0 + 11.0 * p.tone) * strike + db(2.0 - 8.0 * p.tone) * env(t, five(dk, [0.13, 0.22, 0.33, 0.40, 0.47]) * (1.5 - 0.6 * p.tone));
+                let e_top = db(-6.0 + 7.0 * p.tone) * strike + db(-3.0 - 8.0 * p.tone) * env(t, five(dk, [0.12, 0.19, 0.27, 0.32, 0.37]));
+                ((low * e_low * 0.27 + mid * e_mid + top * e_top * 1.1) * 1.5, t > 5.0)
             }
             Inst::Oh | Inst::Ch => {
-                let m = self.metal.next(sr, None) / 6.0;
+                let m = self.metal.next(sr) / 6.0;
                 let s = self.f2.process(self.f1.process(m));
-                let ms = if self.inst == Inst::Ch { 50.0 * 2f32.powf((p.decay - 0.5) * 2.0) } else { tri_log(p.decay, 90.0, 450.0, 600.0) };
-                let tau = decay_tau(ms);
-                let e = (t / 0.0005).min(1.0) * env(t, tau);
-                (s * e, t > tau * 7.0)
+                let rise = (t / 0.0005).min(1.0);
+                let (e, end) = if self.inst == Inst::Ch {
+                    let q = 2f32.powf((p.decay - 0.5) * 2.0);
+                    (env((t - 0.005).max(0.0), 0.0165 * q), 0.12 * q)
+                } else {
+                    // The open hat fades slowly and then closes quickly at the end of its gate.
+                    let end = five(p.decay, [0.105, 0.22, 0.385, 0.52, 0.61]);
+                    let bend = 2.0 + 6.0 * (p.decay * 2.0).min(1.0);
+                    let fade = five(p.decay, [0.06, 0.18, 0.33, 0.32, 0.30]);
+                    (env(t, fade) * (1.0 - (t / end).min(1.0).powf(bend)), end)
+                };
+                (s * rise * e, t > end)
             }
         };
         if self.choke < 1.0 {
@@ -501,7 +722,16 @@ impl Voice {
         if done || self.choke < 0.001 {
             self.active = false;
         }
-        out * self.amp * self.choke
+        let mut y = out * self.amp * self.choke;
+        if self.inst == Inst::Bd {
+            if self.gap.is_nan() {
+                self.gap = self.last - y;
+            }
+            y += self.gap;
+            self.gap *= (-1.0 / (0.0007 * sr)).exp();
+            self.last = y;
+        }
+        y
     }
 }
 
@@ -573,9 +803,9 @@ mod tests {
         let d = VoiceParams::default();
         // (voice, alt, knobs, decay ms, frequency Hz or 0)
         let cases: Vec<(Inst, bool, VoiceParams, f32, f32)> = vec![
-            (Inst::Bd, false, d, 300.0, 56.0),
+            (Inst::Bd, false, d, 300.0, 0.0),
             (Inst::Bd, false, VoiceParams { decay: 0.0, ..d }, 50.0, 0.0),
-            (Inst::Bd, false, VoiceParams { decay: 1.0, ..d }, 800.0, 56.0),
+            (Inst::Bd, false, VoiceParams { decay: 1.0, ..d }, 800.0, 0.0),
             (Inst::Lt, false, d, 200.0, 90.0),
             (Inst::Mt, false, d, 130.0, 135.0),
             (Inst::Ht, false, d, 100.0, 185.0),
@@ -583,7 +813,7 @@ mod tests {
             (Inst::Mt, true, d, 100.0, 280.0),
             (Inst::Ht, true, d, 80.0, 400.0),
             (Inst::Rs, true, d, 25.0, 2500.0),
-            (Inst::Cy, false, d, 800.0, 0.0),
+            (Inst::Cy, false, VoiceParams { tone: 0.0, ..d }, 800.0, 0.0),
             (Inst::Oh, false, d, 450.0, 0.0),
             (Inst::Ch, false, d, 50.0, 0.0),
         ];
@@ -596,6 +826,94 @@ mod tests {
             if want_hz > 0.0 {
                 assert!((hz / want_hz - 1.0).abs() < 0.08, "{inst:?} freq {hz} vs {want_hz}");
             }
+        }
+    }
+
+    /// The bass drum falls to 50 Hz; its first cycles after the strike average the manual's 56 Hz.
+    #[test]
+    fn bass_drum_pitch_falls() {
+        let x = render(Inst::Bd, false, VoiceParams { decay: 1.0, ..VoiceParams::default() });
+        let up: Vec<usize> = (240..x.len()).filter(|&i| x[i - 1] < 0.0 && x[i] >= 0.0).collect();
+        let hz = |a: usize, b: usize| 48_000.0 * (b - a) as f32 / (up[b] - up[a]) as f32;
+        let (first, early, late) = (hz(0, 1), hz(0, 5), hz(20, 30));
+        println!("bass drum: first cycle {first:.1} Hz, first five {early:.1} Hz, settled {late:.1} Hz");
+        assert!((early / 56.0 - 1.0).abs() < 0.08);
+        assert!((late / 50.0 - 1.0).abs() < 0.03);
+        assert!(first > early && early > late);
+    }
+
+    /// A second hit while the bass drum rings must build on it without a jump in the wave.
+    #[test]
+    fn bass_drum_retrigger_has_no_jump() {
+        let mut worst = 0.0f32;
+        for wait in (2000..6000).step_by(97) {
+            for accent in [0.0, 1.0] {
+                let mut v = Voice::new(Inst::Bd, 7, 48_000.0);
+                let p = VoiceParams { decay: 1.0, tone: 0.0, ..VoiceParams::default() };
+                v.trigger(p, false, 1.0, 1.0 - accent);
+                let mut last = 0.0;
+                for _ in 0..wait {
+                    last = v.next();
+                }
+                v.trigger(p, false, 1.0, accent);
+                worst = worst.max((v.next() - last).abs());
+            }
+        }
+        println!("largest step at a second hit: {worst:.3}");
+        assert!(worst < 0.1);
+    }
+
+    /// Energy that is not on a harmonic of the square wave is aliasing.
+    #[test]
+    fn squares_do_not_alias() {
+        let (sr, f) = (48_000usize, 997usize);
+        let alias_db = |x: &[f32]| {
+            let total: f64 = x.iter().map(|v| (*v as f64).powi(2)).sum::<f64>() / sr as f64;
+            let mut kept = 0.0;
+            for h in (0..sr / 2).step_by(f) {
+                let (mut a, mut b) = (0.0f64, 0.0f64);
+                for (i, v) in x.iter().enumerate() {
+                    let w = std::f64::consts::TAU * ((h * i) % sr) as f64 / sr as f64;
+                    a += *v as f64 * w.cos();
+                    b += *v as f64 * w.sin();
+                }
+                kept += (a * a + b * b) / (sr as f64).powi(2) * if h == 0 { 1.0 } else { 2.0 };
+            }
+            10.0 * ((total - kept).max(1e-15) / total).log10()
+        };
+        let mut blep = Blep::new();
+        let (mut ph, mut plain, mut clean) = (0.25f32, vec![], vec![]);
+        for i in 0..sr + 64 {
+            let raw = square(&mut ph, f as f32 / sr as f32, 1.0, &mut blep);
+            let y = blep.next(raw);
+            if i >= 64 {
+                plain.push(raw);
+                clean.push(y);
+            }
+        }
+        let (before, after) = (alias_db(&plain), alias_db(&clean));
+        println!("aliasing: plain square {before:.1} dB, band-limited {after:.1} dB");
+        assert!(after < before - 25.0 && after < -50.0);
+    }
+
+    /// The snare heads ring at the two pitches measured on the recordings, whatever TONE says.
+    #[test]
+    fn snare_heads_match_the_recordings() {
+        for (tone, want) in [(0.0, 172.0), (1.0, 339.6)] {
+            let x = render(Inst::Sd, false, VoiceParams { tone, snappy: 0.0, ..VoiceParams::default() });
+            // 4 to 20 ms: with TONE at 0 the low head leads, at 10 the high one.
+            let level = |hz: f32| {
+                let (mut a, mut b) = (0.0f32, 0.0f32);
+                for i in 192..960 {
+                    let w = TAU * hz * i as f32 / 48_000.0;
+                    a += x[i] * w.cos();
+                    b += x[i] * w.sin();
+                }
+                a.hypot(b)
+            };
+            let best = (100..600).max_by(|a, b| level(*a as f32).total_cmp(&level(*b as f32))).unwrap() as f32;
+            println!("snare TONE {tone}: strongest at {best} Hz");
+            assert!((best / want - 1.0).abs() < 0.05, "{best} vs {want}");
         }
     }
 }

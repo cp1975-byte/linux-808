@@ -1,5 +1,55 @@
 # LINUX-808 mechanics sheet
 
+## Sound engine since 0.9.1
+
+What changed in `src/synth.rs` compared with LINUX-808 0.7.0. Where this section and the tables below
+disagree, this section is right.
+
+Reference: Michael Fischer's TR-808 sample set (1994, one real machine, each knob at 0 / 2.5 / 5 / 7.5 / 10).
+The recordings were only measured. None of them is in this repository, and no sound is a sample.
+One machine is one set of component tolerances, so another TR-808 will differ a little.
+
+| Sound | Before | Now | Recording |
+|---|---|---|---|
+| Bass drum pitch | fixed 56 Hz | falls 62 → 50 Hz (first five cycles average 57) | 63 → 50 Hz |
+| Bass drum, DECAY 0 / 2.5 / 5 / 10, time to −20 dB | 47 / 118 / 296 / 779 ms | 39 / 117 / 351 / 967 ms | 38 / 116 / 474 / 1122 ms |
+| Bass drum, second hit while ringing | started again from zero | adds to the ring, no click | – |
+| Cowbell spectral centre | 2001 Hz | 792 Hz | 878 Hz |
+| Cymbal spectral centre (knobs at 5) | 4308 Hz | 7487 Hz | 7844 Hz |
+| Closed hat spectral centre | 7563 Hz | 10402 Hz | 10873 Hz |
+| Snare heads | 238 and 476 Hz, both about 26 ms | 172 Hz (28.4 ms) and 339.6 Hz (9 ms) | the same |
+| Snare, snappy tail to −40 dB (knobs at 5) | 322 ms | about 120 ms | 131 ms |
+| Open hat (DECAY 5), −20 / −40 dB | 435 / 897 ms | 351 / 382 ms | 334 / 360 ms |
+| Clap | slaps 10 ms apart, short tail | 11.5 ms apart, longer tail | 11.5 ms |
+| Aliasing of a 997 Hz square at 48 kHz | −17.7 dB | −52.3 dB | – |
+
+- Metal oscillators: 210.2, 284.0, 345.4 and 486.2 Hz, read from the recordings; 540 and 800 Hz from the
+  service manual. They no longer start at the same point on every hit.
+- The squares are band-limited (32-point windowed-sinc steps), about 0.3 ms late.
+- Snare: the service manual gives 238 and 476 Hz, but this machine rings at 172 and 339.6 Hz. Both
+  heads were fitted on the recordings for each TONE position, and SNAPPY follows the measured knob curve.
+- Low-CPU mode keeps the cymbal and hats at the full sample rate.
+
+Still different: the cymbal with TONE at 10 dies away faster than the recording (138 against 214 ms
+at DECAY 0), and the soft clippers (GAIN above the centre, limiter) are not oversampled.
+Rim shot, claves, maracas, toms and congas keep their earlier models.
+
+## Accent trigger
+
+The machine's trigger sockets were meant for other gear. On "Egypt, Egypt" one of them went into the mixing
+desk by accident and stayed on the record. OPTION → Accent Trigger… gives that here:
+
+- a pulse on every lit step of the TOTAL ACCENT row, also where no instrument plays, off by default;
+- LEVEL of its own, so it works with the ACCENT knob at zero;
+- TONE from the bare pulse (20 ms wide, high-passed at 250 Hz: one click up, one down), the default and by ear
+  the sound of that record, to a "zap";
+- its own stereo output, Sub 12, in the multi-out layout;
+- a MIDI note (60 by default, 20 ms) for other instruments, plug-in only.
+
+SOLO on an instrument silences it. The pulse shape and the zap are not measured on a machine: the
+reference recordings do not include this output. The MIDI file export leaves the trigger out; the audio
+export includes it.
+
 ## Evidence used
 
 - **Installer stub** `Setup TR-808 v1.0.6.exe`: Inno Setup 5.5.7. Entry `0x4117dc` only

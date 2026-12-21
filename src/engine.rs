@@ -1,5 +1,6 @@
 //! Pattern memory, the step sequencer and the mixer (see MECHANICS.md).
 
+use crate::trig::{Trig, TrigOptions};
 use crate::synth::{soft_limit, Inst, Voice, VoiceParams, INSTRUMENTS};
 use serde::{Deserialize, Serialize};
 
@@ -219,6 +220,9 @@ pub struct Options {
     /// Stand-alone sample rate (Hz); 0 = 44100. The original offers 44.1 / 48 / 88.2 / 96 kHz.
     #[serde(default)]
     pub sample_rate: u32,
+    /// ACCENT trigger out as a sound and as a MIDI note.
+    #[serde(default)]
+    pub trig: TrigOptions,
 }
 
 /// The stand-alone app's sample rates (the original's Sample Rate menu has four).
@@ -782,6 +786,18 @@ pub struct Engine {
     /// 1, or 2 when "Optimize for Lower CPU Usage" runs the voices at half rate.
     rate_div: u32,
     half: [(f32, f32); INSTS],
+    /// ACCENT trigger: its sound, the wait (samples) of the next pulse, and the time left on a sent note.
+    trig: Trig,
+    trig_wait: Option<f64>,
+    trig_note: Option<(u8, u32)>,
+    /// MIDI notes to send: (frame in the last rendered stretch, note, on).
+    pub trig_events: Vec<(u32, u8, bool)>,
+}
+
+/// Voices that stay at the full sample rate in low-CPU mode.
+#[inline]
+fn full_rate(inst: Inst) -> bool {
+    matches!(inst, Inst::Cy | Inst::Oh | Inst::Ch)
 }
 
 impl Engine {
@@ -809,6 +825,10 @@ impl Engine {
             learn: None,
             rate_div: 1,
             half: [(0.0, 0.0); INSTS],
+            trig: Trig::new(sr),
+            trig_wait: None,
+            trig_note: None,
+            trig_events: Vec::with_capacity(256),
         }
     }
 
@@ -816,9 +836,13 @@ impl Engine {
         self.sr = sr;
         let k = (1.0 / self.rate_div as f32).sqrt();
         for v in self.voices.iter_mut() {
-            v.set_sample_rate(sr / self.rate_div as f32);
+            // Cymbal and hats live above 6 kHz, so they always run at the full rate.
+            let div = if full_rate(v.inst) { 1 } else { self.rate_div };
+            v.set_sample_rate(sr / div as f32);
             v.set_noise_scale(k);
         }
+        self.trig.set_sample_rate(sr);
+        self.trig_wait = None;
         self.pending.clear();
     }
 
@@ -1020,6 +1044,10 @@ impl Engine {
         let accent = self.song.patterns[pat_idx].vars[av].tracks[ACCENT].steps[as_].on;
         self.now[ACCENT] = (av, Some(as_));
         let off_beat = k.rem_euclid(2) == 1;
+        // The trigger follows the accent row alone: it needs no instrument on the step.
+        if accent && (self.song.options.trig.on || self.song.options.trig.midi) {
+            self.trig_wait = Some(if off_beat { self.song.shuffle as f64 * SHUFFLE_MAX * step_len } else { 0.0 });
+        }
         let flam_samples = self.song.patterns[pat_idx].flam_ms() as f64 * 0.001 * self.sr as f64;
         for t in 0..INSTS {
             let (v, s) = self.locate(t, k);
@@ -1094,6 +1122,8 @@ impl Engine {
             gr[i] = g * a.sin() * std::f32::consts::SQRT_2;
         }
         let volume = self.song.volume * self.song.volume * 1.6;
+        let soloed = self.song.solo.iter().any(|s| *s);
+        self.trig_events.clear();
         for f in 0..n {
             // ---- clock ----
             if let Some((beat, tempo)) = self.host {
@@ -1126,11 +1156,50 @@ impl Engine {
                     i += 1;
                 }
             }
+            // ---- accent trigger ----
+            if let Some((note, left)) = self.trig_note {
+                if left == 0 {
+                    self.trig_events.push((f as u32, note, false));
+                    self.trig_note = None;
+                } else {
+                    self.trig_note = Some((note, left - 1));
+                }
+            }
+            if let Some(w) = self.trig_wait {
+                if w > 0.0 {
+                    self.trig_wait = Some(w - 1.0);
+                } else {
+                    self.trig_wait = None;
+                    if self.song.options.trig.on {
+                        self.trig.fire();
+                    }
+                    if self.song.options.trig.midi {
+                        if let Some((note, _)) = self.trig_note.take() {
+                            self.trig_events.push((f as u32, note, false));
+                        }
+                        let note = self.song.options.trig.note.min(127);
+                        self.trig_events.push((f as u32, note, true));
+                        self.trig_note = Some((note, (crate::trig::WIDTH * self.sr) as u32));
+                    }
+                }
+            }
             // ---- mix ----
             let (mut l, mut r) = (0.0, 0.0);
+            let tick = self.trig.next(&self.song.options.trig);
+            // SOLO on an instrument silences the trigger too.
+            let tick = if soloed { 0.0 } else { tick };
+            if use_subs && subs.len() > INSTS {
+                let out = if self.song.options.trig.sub { soft_limit(tick * volume) } else { 0.0 };
+                subs[INSTS].0[f] = out;
+                subs[INSTS].1[f] = out;
+            }
+            if !(use_subs && subs.len() > INSTS && self.song.options.trig.sub) {
+                l += tick;
+                r += tick;
+            }
             let even = self.rate_div == 1 || f % 2 == 0;
             for (idx, v) in self.voices.iter_mut().enumerate() {
-                let s = if self.rate_div == 1 {
+                let s = if self.rate_div == 1 || full_rate(v.inst) {
                     if v.is_active() { v.next() } else { 0.0 }
                 } else {
                     // half rate: a new sample every other frame, the frame between is interpolated
@@ -1264,6 +1333,57 @@ mod tests {
         // choosing D in AB mode plays C+D
         e.select_vars(vec![3], false);
         assert_eq!(e.play_vars, vec![2, 3]);
+    }
+
+    #[test]
+    fn accent_trigger_plays_alone_and_sends_notes() {
+        let run = |on: bool, midi: bool, sub: bool| {
+            let mut song = Song::default();
+            let p = song.pattern;
+            for t in 0..INSTS {
+                for v in song.patterns[p].vars.iter_mut() {
+                    v.tracks[t].steps.iter_mut().for_each(|s| s.on = false);
+                }
+            }
+            for v in song.patterns[p].vars.iter_mut() {
+                for (i, s) in v.tracks[ACCENT].steps.iter_mut().enumerate() {
+                    s.on = i % 4 == 0;
+                }
+            }
+            song.kit.accent = 0.0;
+            song.tempo = 120.0;
+            song.daw_lock = false;
+            song.options.trig = TrigOptions { on, midi, sub, ..TrigOptions::default() };
+            let mut e = Engine::new(song, 48_000.0);
+            e.start();
+            // one bar at 120 BPM = 2 s, in blocks as a DAW would ask for them
+            let (mut main, mut own, mut notes) = (vec![], vec![], vec![]);
+            for b in 0..200u32 {
+                let (mut l, mut r) = (vec![0.0f32; 480], vec![0.0f32; 480]);
+                let mut bufs = vec![(vec![0.0f32; 480], vec![0.0f32; 480]); INSTS + 1];
+                let mut subs: Vec<(&mut [f32], &mut [f32])> = bufs.iter_mut().map(|(a, b)| (&mut a[..], &mut b[..])).collect();
+                e.render(&mut l, &mut r, &mut subs);
+                notes.extend(e.trig_events.iter().map(|&(f, n, on)| (b * 480 + f, n, on)));
+                main.extend(l);
+                own.extend(bufs[INSTS].0.clone());
+            }
+            let peak = |v: &[f32]| v.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+            (peak(&main), peak(&own), notes)
+        };
+        let off = run(false, false, false);
+        assert!(off.0 < 1e-6 && off.2.is_empty(), "silent when switched off");
+        let on = run(true, false, false);
+        println!("trigger peak {:.3}", on.0);
+        assert!(on.0 > 0.05 && on.1 == 0.0, "heard in the mix with ACCENT level 0 and no instruments");
+        let sub = run(true, false, true);
+        assert!(sub.0 < 1e-6 && sub.1 > 0.05, "moves to its own output");
+        let midi = run(false, true, false);
+        let starts: Vec<u32> = midi.2.iter().filter(|n| n.2).map(|n| n.0).collect();
+        println!("notes on at {starts:?}, {} off", midi.2.iter().filter(|n| !n.2).count());
+        assert!(midi.0 < 1e-6, "MIDI only makes no sound");
+        assert_eq!(starts.len(), 4);
+        assert_eq!(midi.2.iter().filter(|n| !n.2).count(), 4, "every note is released");
+        assert!(starts.windows(2).all(|w| (w[1] - w[0]).abs_diff(24_000) <= 1));
     }
 
     #[test]

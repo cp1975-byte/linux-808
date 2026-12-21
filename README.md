@@ -2,7 +2,7 @@
 
 A Linux rhythm-composer plug-in (VST3 + CLAP) and stand-alone app modelled on the classic 808 drum machine:
 11 analog-style voices, a 16/32-step sequencer with variations A–H, AB mode, flam and sub-steps, shuffle,
-accent, per-instrument outputs, MIDI learn, MIDI/WAV export and loadable pattern/kit banks —
+accent, accent trigger (as a click or a MIDI note), per-instrument outputs, MIDI learn, MIDI/WAV export and loadable pattern/kit banks —
 including "LA Electro", a bank of 1980s-style electro-funk grooves and kits made for LINUX-808.
 
 LINUX-808 is an independent recreation inspired by Roland's original TR-808 plug-in.

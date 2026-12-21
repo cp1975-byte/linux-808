@@ -4,6 +4,7 @@ pub mod bankfile;
 pub mod engine;
 pub mod export;
 pub mod synth;
+pub mod trig;
 pub mod ui;
 
 use engine::{Engine, Song};
@@ -107,7 +108,7 @@ impl Plugin for Ritmo80 {
         AudioIOLayout {
             main_input_channels: None,
             main_output_channels: NonZeroU32::new(2),
-            aux_output_ports: &[new_nonzero_u32(2); 11],
+            aux_output_ports: &[new_nonzero_u32(2); 12],
             names: PortNames {
                 layout: Some("Multi-out"),
                 main_input: None,
@@ -125,6 +126,7 @@ impl Plugin for Ritmo80 {
                     "Sub 9 Open Hihat",
                     "Sub 10 Cymbal",
                     "Sub 11 Cowbell",
+                    "Sub 12 Accent Trigger",
                 ],
             },
             ..AudioIOLayout::const_default()
@@ -195,6 +197,13 @@ impl Plugin for Ritmo80 {
             Err(_) => return ProcessStatus::Normal,
         };
         e.set_host(host, tempo);
+        // knob CCs carry timing 0, so they go out before any trigger note of this block
+        if e.song.options.midi_ctrl_out {
+            let sent = &mut self.cc_sent;
+            engine::cc_out(&mut e.song, sent, |cc, v| {
+                context.send_event(NoteEvent::MidiCC { timing: 0, channel: 0, cc, value: v as f32 / 127.0 });
+            });
+        }
 
         let mut pos = 0usize;
         let mut next = context.next_event();
@@ -226,10 +235,10 @@ impl Plugin for Ritmo80 {
                 Some(ev) => (ev.timing() as usize).clamp(pos + 1, n),
                 None => n,
             };
-            let multi = aux.outputs.len() >= 11 && aux.outputs.iter().all(|b| b.channels() >= 2 && b.samples() >= end);
+            let multi = aux.outputs.len() >= 12 && aux.outputs.iter().all(|b| b.channels() >= 2 && b.samples() >= end);
             if multi {
                 let mut it = aux.outputs.iter_mut();
-                let mut subs: [(&mut [f32], &mut [f32]); 11] = std::array::from_fn(|_| {
+                let mut subs: [(&mut [f32], &mut [f32]); 12] = std::array::from_fn(|_| {
                     let b = it.next().unwrap();
                     let ch = b.as_slice();
                     let (l, r) = ch.split_at_mut(1);
@@ -239,13 +248,16 @@ impl Plugin for Ritmo80 {
             } else {
                 e.render(&mut left[pos..end], &mut right[pos..end], &mut []);
             }
+            // ACCENT trigger as MIDI notes, for other instruments
+            for &(frame, note, on) in &e.trig_events {
+                let timing = pos as u32 + frame;
+                context.send_event(if on {
+                    NoteEvent::NoteOn { timing, voice_id: None, channel: 0, note, velocity: 1.0 }
+                } else {
+                    NoteEvent::NoteOff { timing, voice_id: None, channel: 0, note, velocity: 0.0 }
+                });
+            }
             pos = end;
-        }
-        if e.song.options.midi_ctrl_out {
-            let sent = &mut self.cc_sent;
-            engine::cc_out(&mut e.song, sent, |cc, v| {
-                context.send_event(NoteEvent::MidiCC { timing: 0, channel: 0, cc, value: v as f32 / 127.0 });
-            });
         }
         ProcessStatus::KeepAlive
     }

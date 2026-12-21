@@ -99,6 +99,7 @@ fn main() -> eframe::Result<()> {
     let open_panel = args.iter().any(|a| a == "--panel");
     let open_options = args.iter().any(|a| a == "--options");
     let open_sub_out = args.iter().any(|a| a == "--subout");
+    let open_trig = args.iter().any(|a| a == "--trig");
     let plugin_look = args.iter().any(|a| a == "--plugin-look");
     let ab = args.iter().any(|a| a == "--ab");
     let compact = args.iter().any(|a| a == "--compact");
@@ -153,6 +154,9 @@ fn main() -> eframe::Result<()> {
             }
             if open_options {
                 view.open_options();
+            }
+            if open_trig {
+                view.open_trig();
             }
             if open_sub_out {
                 view.open_sub_out();

@@ -121,6 +121,7 @@ enum Popup {
     Help,
     About,
     SubOut,
+    Trig,
 }
 
 /// Stand-alone app: the MIDI devices found (written by its MIDI thread, listed in the Option menu).
@@ -176,6 +177,10 @@ impl View {
     /// Open the Option menu.
     pub fn open_options(&mut self) {
         self.popup = Some(Popup::Option);
+    }
+    /// Open the ACCENT TRIGGER panel.
+    pub fn open_trig(&mut self) {
+        self.popup = Some(Popup::Trig);
     }
     /// Open the SUB OUTPUT panel.
     pub fn open_sub_out(&mut self) {
@@ -1370,6 +1375,7 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
         Popup::Help => "Help",
         Popup::About => "About",
         Popup::SubOut => "Sub Output",
+        Popup::Trig => "Accent Trigger",
     };
     egui::Window::new(title).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_TOP, [0.0, 12.0]).constrain(true).show(ctx, |ui| match p {
         Popup::List => {
@@ -1518,6 +1524,17 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
                 let n = (0..INSTS).filter(|&i| song.options.sub(i)).count();
                 ui.weak(if n == 0 { "all sounds on the main output".to_string() } else { format!("{n} sound(s) on their own output") });
             });
+            ui.horizontal(|ui| {
+                if ui.button("Accent Trigger…").on_hover_text("The machine's ACCENT trigger pulse as a sound, and as a MIDI note").clicked() {
+                    view.popup = Some(Popup::Trig);
+                }
+                ui.weak(match (song.options.trig.on, song.options.trig.midi) {
+                    (false, false) => "off",
+                    (true, false) => "sound on",
+                    (false, true) => "MIDI note on",
+                    (true, true) => "sound and MIDI note on",
+                });
+            });
             ui.checkbox(&mut song.options.flip_scroll, "Flip Scroll Direction").on_hover_text("The mouse wheel turns knobs the other way");
             if let Host::Standalone { sound } = host {
                 ui.separator();
@@ -1585,6 +1602,7 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
             ui.label("Right-click A–H: export the variation as a MIDI or audio file for your DAW");
             ui.label("Right-click a knob (in a DAW): Learn / Forget MIDI CC");
             ui.label("OPTION → Sub Output… (in a DAW): send each sound to its own output");
+            ui.label("OPTION → Accent Trigger…: a click or zap on every step of the TOTAL ACCENT row");
             ui.separator();
             ui.label("MIDI notes: 24–31 variation A–H, 32 start, 33 stop, 35/36 BD, 37 RS, 38/40 SD, 39 CP,");
             ui.label("41/43 LT, 42/44 CH, 45/47 MT, 46 OH, 48/50 HT, 49 CY, 51/56 CB,");
@@ -1592,6 +1610,7 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
             ui.label("Standard MIDI CC: 7 volume, 9 shuffle, 71 accent, 20–29 BD/SD, 46–63 toms/RS/CP/CH, 81–88 OH/CY/CB");
         }
         Popup::SubOut => sub_out_panel(ui, song, host),
+        Popup::Trig => trig_panel(ui, song, host),
         Popup::About => {
             ui.heading("LINUX-808");
             ui.label("Analog-style rhythm machine — VST3 / CLAP plug-in and stand-alone app for Linux.");
@@ -1602,6 +1621,39 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
     if !open {
         view.popup = None;
     }
+}
+
+/// ACCENT TRIGGER panel: the machine's accent trigger pulse as a sound and as a MIDI note.
+fn trig_panel(ui: &mut egui::Ui, song: &mut Song, host: Host) {
+    let t = &mut song.options.trig;
+    ui.label("Plays on every step that is lit in the TOTAL ACCENT row (EDIT window).");
+    ui.add_space(4.0);
+    ui.checkbox(&mut t.on, "Play the trigger pulse as a sound");
+    ui.add_enabled_ui(t.on, |ui| {
+        ui.horizontal(|ui| {
+            ui.label("Level");
+            ui.add(egui::Slider::new(&mut t.level, 0.0..=1.0).show_value(false));
+            ui.add_space(12.0);
+            ui.label("Tone: click");
+            ui.add(egui::Slider::new(&mut t.tone, 0.0..=1.0).show_value(false));
+            ui.label("zap");
+        });
+        if let Host::Plugin = host {
+            ui.checkbox(&mut t.sub, "Play from its own output (Sub 12) instead of the main mix");
+        }
+    });
+    if let Host::Plugin = host {
+        ui.separator();
+        ui.checkbox(&mut t.midi, "Send a MIDI note on every accent").on_hover_text("Route the plug-in's MIDI output to another instrument in your DAW");
+        ui.add_enabled_ui(t.midi, |ui| {
+            ui.horizontal(|ui| {
+                ui.label("Note number");
+                ui.add(egui::DragValue::new(&mut t.note).range(0..=127));
+            });
+        });
+    }
+    ui.separator();
+    ui.weak("To hear the trigger without louder drums, light the ACCENT steps and turn the ACCENT knob down.");
 }
 
 /// SUB OUTPUT panel (as in the original): one button per instrument, in output order. A lit button
@@ -1647,7 +1699,7 @@ fn sub_out_panel(ui: &mut egui::Ui, song: &mut Song, host: Host) {
             }
         });
         ui.label("Lit = the sound leaves the main output and plays from its own stereo output.");
-        ui.label("In your DAW: outputs 1-2 are the main mix, Sub 1 is outputs 3-4, Sub 2 is 5-6 … Sub 11 is 23-24.");
+        ui.label("In your DAW: outputs 1-2 are the main mix, Sub 1 is outputs 3-4, Sub 2 is 5-6 … Sub 11 is 23-24. Sub 12 (25-26) is the Accent Trigger.");
         ui.weak("The DAW must load the plug-in with its \"Multi-out\" layout (most do this by themselves).");
     } else {
         ui.label("Separate outputs only exist when LINUX-808 runs inside your DAW (VST3 or CLAP).");
