@@ -31,6 +31,8 @@ the CLAP plug-in in `/usr/lib/clap` and the stand-alone app in the menu. Then re
 
 Needs a 64-bit (x86_64) system with glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40, or later).
 
+How the original machine makes its sounds: [HOW-THE-808-WORKS.md](HOW-THE-808-WORKS.md).
+
 ## On the phone
 
 Open <https://cp1975-byte.github.io/linux-808/app/> in Safari, tap Share, then Add to Home Screen. It is a web
