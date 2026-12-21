@@ -1668,22 +1668,31 @@ fn apply_bank(song: &mut Song, b: export::Bank) {
 }
 
 /// Every bank BANK ◀ ▶ steps through: the built-in ones, then the saved ones.
-fn bank_choices() -> Vec<(String, Option<usize>)> {
-    let mut v: Vec<(String, Option<usize>)> = crate::engine::FACTORY_BANKS.iter().enumerate().map(|(i, (n, _))| (n.to_string(), Some(i))).collect();
-    v.extend(export::list_banks().into_iter().map(|n| (n, None)));
+#[derive(Clone, Copy)]
+enum BankSrc {
+    Factory(usize),
+    Own(usize),
+    Saved,
+}
+
+fn bank_choices() -> Vec<(String, BankSrc)> {
+    let mut v: Vec<(String, BankSrc)> = crate::engine::FACTORY_BANKS.iter().enumerate().map(|(i, (n, _))| (n.to_string(), BankSrc::Factory(i))).collect();
+    v.extend(crate::engine::OWN_BANKS.iter().enumerate().map(|(i, (n, _))| (n.to_string(), BankSrc::Own(i))));
+    v.extend(export::list_banks().into_iter().map(|n| (n, BankSrc::Saved)));
     v
 }
 
 /// Load a bank by its place in [`bank_choices`].
-fn load_choice(song: &mut Song, choice: &(String, Option<usize>)) -> Result<(), String> {
+fn load_choice(song: &mut Song, choice: &(String, BankSrc)) -> Result<(), String> {
     match choice.1 {
-        Some(0) => {
+        BankSrc::Factory(0) => {
             // the preset bank as it starts: with LINUX-808's own patterns and kits after it
             let f = Song::default();
             apply_bank(song, export::Bank { name: choice.0.clone(), patterns: f.patterns, kits: f.kits });
         }
-        Some(i) => song.load_factory_bank(i),
-        None => apply_bank(song, export::load_bank(&choice.0)?),
+        BankSrc::Factory(i) => song.load_factory_bank(i),
+        BankSrc::Own(i) => song.load_own_bank(i),
+        BankSrc::Saved => apply_bank(song, export::load_bank(&choice.0)?),
     }
     Ok(())
 }
@@ -1813,6 +1822,15 @@ fn bank_row(ui: &mut egui::Ui, song: &mut Song, view: &mut View) {
             if !crate::engine::FACTORY_BANKS.is_empty() {
                 ui.separator();
             }
+            ui.weak("LINUX-808's own banks:");
+            for (i, (name, _)) in crate::engine::OWN_BANKS.iter().enumerate() {
+                if ui.selectable_label(song.bank == *name, *name).clicked() {
+                    song.load_own_bank(i);
+                    view.bank_name = song.bank.clone();
+                    view.say(ui, format!("Bank \"{name}\" loaded"));
+                }
+            }
+            ui.separator();
             let bins = export::list_original_bank_files();
             if !bins.is_empty() {
                 ui.weak("Bank files from the original (in the Banks folder):");

@@ -446,13 +446,26 @@ pub fn factory_kits() -> Vec<Kit> {
 
 /// One of the original's banks, filled up to the memory size with empty slots.
 pub fn factory_bank(i: usize) -> (Vec<Pattern>, Vec<Kit>) {
-    let (mut pats, mut kits) = if FACTORY_BANKS.is_empty() {
-        (Vec::new(), Vec::new())
-    } else {
-        let f = bank_file(i.min(FACTORY_BANKS.len() - 1));
-        let kits = f.kits.clone();
-        (bank_patterns(f), kits)
-    };
+    if FACTORY_BANKS.is_empty() {
+        return padded(Vec::new(), Vec::new());
+    }
+    let f = bank_file(i.min(FACTORY_BANKS.len() - 1));
+    let kits = f.kits.clone();
+    padded(bank_patterns(f), kits)
+}
+
+/// LINUX-808's own banks, written from scratch for it (in every build, public ones too).
+/// Made by tools/make_*.py.
+pub const OWN_BANKS: &[(&str, &str)] = &[("LA Electro", include_str!("own_banks/la_electro.json"))];
+
+/// One of LINUX-808's own banks, filled up to the memory size with empty slots.
+pub fn own_bank(i: usize) -> (Vec<Pattern>, Vec<Kit>) {
+    let f: PresetFile = serde_json::from_str(OWN_BANKS[i.min(OWN_BANKS.len() - 1)].1).expect("built-in bank file");
+    let kits = f.kits.clone();
+    padded(bank_patterns(f), kits)
+}
+
+fn padded(mut pats: Vec<Pattern>, mut kits: Vec<Kit>) -> (Vec<Pattern>, Vec<Kit>) {
     pats.truncate(PATTERNS);
     while pats.len() < PATTERNS {
         let n = pats.len() + 1;
@@ -615,6 +628,22 @@ impl Song {
     }
 
     /// Load one of the original's banks (see [`FACTORY_BANKS`]).
+    /// Load one of LINUX-808's own banks (see [`OWN_BANKS`]).
+    pub fn load_own_bank(&mut self, i: usize) {
+        let (pats, kits) = own_bank(i);
+        self.set_bank(pats, kits, OWN_BANKS[i.min(OWN_BANKS.len() - 1)].0);
+    }
+
+    fn set_bank(&mut self, pats: Vec<Pattern>, kits: Vec<Kit>, name: &str) {
+        self.patterns = pats;
+        self.kits = kits;
+        self.kit_index = 0;
+        self.kit = self.kits[0].clone();
+        self.pattern = 0;
+        self.bank = name.to_string();
+        self.pattern_settings();
+    }
+
     pub fn load_factory_bank(&mut self, i: usize) {
         let (pats, kits) = factory_bank(i);
         self.patterns = pats;
@@ -1310,6 +1339,23 @@ mod tests {
         assert_eq!(e.tempo(), 140.0);
         e.song.daw_lock = false;
         assert_eq!(e.tempo(), 100.0);
+    }
+
+    /// LINUX-808's own LA Electro bank loads in every build, brings its tempo and plays.
+    #[test]
+    fn own_bank_loads_and_plays() {
+        let mut s = Song::default();
+        s.load_own_bank(0);
+        assert_eq!(s.bank, "LA Electro");
+        assert_eq!(s.patterns[0].name, "Freeway Funk");
+        assert_eq!(s.tempo, 126.0);
+        assert_eq!(s.kits[0].name, "Electro Boom");
+        assert_eq!(s.patterns.iter().filter(|p| p.tempo.is_some()).count(), 16);
+        let mut e = Engine::new(s, 48_000.0);
+        e.start();
+        let (mut l, mut r) = (vec![0.0; 48_000], vec![0.0; 48_000]);
+        e.render_stereo(&mut l, &mut r);
+        assert!(l.iter().any(|v| v.abs() > 0.05), "the first pattern plays");
     }
 
     #[test]

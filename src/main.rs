@@ -117,6 +117,8 @@ fn main() -> eframe::Result<()> {
     if let Some(name) = args.iter().position(|a| a == "--bank").and_then(|i| args.get(i + 1)) {
         if let Some(i) = linux808::engine::FACTORY_BANKS.iter().position(|(n, _)| n.eq_ignore_ascii_case(name)) {
             song.load_factory_bank(i);
+        } else if let Some(i) = linux808::engine::OWN_BANKS.iter().position(|(n, _)| n.eq_ignore_ascii_case(name)) {
+            song.load_own_bank(i);
         }
     }
     let rate = song.options.rate() as f32;

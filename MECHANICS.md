@@ -217,3 +217,10 @@ Every panel and control of the original was listed and checked against LINUX-808
   restarting after a 2 s pause), double-click the display to type, drag or scroll as before.
 - In the plug-in the DAW's tempo is used while "Position Lock to DAW" is on. With it off, LINUX-808
   plays at its own TEMPO (before this change it always took the DAW's tempo).
+
+## LINUX-808's own banks
+
+- "LA Electro": 16 patterns (A groove, B variation, C fill, D break) and 8 kits, written from
+  scratch for LINUX-808 in the style of 1980s Los Angeles electro-funk (tools/make_la_electro.py).
+  Nothing in it comes from the original's banks. It ships in every build, including the public
+  packages, under BANK → Load… → "LINUX-808's own banks" (and BANK ◀ ▶).
