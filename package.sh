@@ -29,6 +29,13 @@ install -m 755 "$APP" "$ROOT/usr/bin/linux808"
 install -m 644 packaging/linux808.desktop "$ROOT/usr/share/applications/linux808.desktop"
 install -m 644 packaging/linux808.png "$ROOT/usr/share/icons/hicolor/256x256/apps/linux808.png"
 install -m 644 README.md "$ROOT/usr/share/doc/$NAME/README.md"
+install -m 644 LICENSE "$ROOT/usr/share/doc/$NAME/LICENSE"
+cat > "$ROOT/usr/share/doc/$NAME/copyright" <<EOF
+LINUX-808, copyright (C) 2026 cp1975-byte
+Source: https://github.com/cp1975-byte/linux-808
+License: GPL-3.0-or-later. The full text is in LICENSE, next to this file.
+EOF
+chmod 644 "$ROOT/usr/share/doc/$NAME/copyright"
 SIZE_KB=$(du -sk "$ROOT/usr" | cut -f1)
 SUMMARY="808-style drum machine: VST3 + CLAP plug-in and stand-alone app"
 
@@ -68,7 +75,7 @@ Name:           $NAME
 Version:        $VERSION
 Release:        1
 Summary:        $SUMMARY
-License:        Proprietary
+License:        GPL-3.0-or-later
 URL:            https://github.com/cp1975-byte/linux-808
 BuildArch:      x86_64
 AutoReqProv:    no
@@ -111,7 +118,7 @@ cp -a "$ROOT/usr/lib/vst3/LINUX-808.vst3" "$T/"
 install -m 755 "$SO" "$T/LINUX-808.clap"
 install -m 755 "$APP" "$T/linux808"
 install -m 755 packaging/install.sh "$T/install.sh"
-install -m 644 packaging/linux808.desktop packaging/linux808.png README.md "$T/"
+install -m 644 packaging/linux808.desktop packaging/linux808.png README.md LICENSE "$T/"
 tar -C "$WORK" --owner=0 --group=0 -czf "$OUT/LINUX-808-$VERSION-linux-x86_64.tar.gz" "$(basename "$T")"
 
 (cd "$OUT" && sha256sum * > SHA256SUMS)

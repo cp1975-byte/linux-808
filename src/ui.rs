@@ -1627,6 +1627,8 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
             ui.label("Analog-style rhythm machine — VST3 / CLAP plug-in and stand-alone app for Linux.");
             ui.label("All sounds are synthesised in real time; no samples.");
             ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
+            ui.label("Free software under the GNU GPL, version 3 or later. It comes with no warranty.");
+            ui.label("Source: github.com/cp1975-byte/linux-808");
         }
     });
     if !open {

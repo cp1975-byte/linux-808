@@ -21,6 +21,11 @@ here only to describe what the software is modelled on.
 
 ## What's new
 
+### 0.10.2
+
+- **Now open source** under the GNU General Public License, version 3 or later. The sound and the controls are the
+  same as in 0.10.1.
+
 ### 0.10.1
 
 - **Accent trigger closer to the records.** The click now has the length (15 ms) and shape measured on a 1984
@@ -90,3 +95,13 @@ The bundles land in `dist/`:
 
 - `MECHANICS.md` / `mechanics.json` describe how the engine and sequencer behave and where each value comes from.
 - `cargo test --lib` runs the engine and UI checks.
+
+## License
+
+Copyright (C) 2026 cp1975-byte
+
+LINUX-808 is free software: you can use, study, change and share it under the terms of the
+[GNU General Public License](LICENSE), version 3 or (at your option) any later version. It comes with no warranty.
+If you distribute it, changed or not, pass on the source code under the same license.
+
+VST is a trademark of Steinberg Media Technologies GmbH.
