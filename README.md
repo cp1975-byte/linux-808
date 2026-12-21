@@ -18,6 +18,11 @@ Not affiliated with or endorsed by Roland. Roland and TR-808 are trademarks of R
 
 ## What's new
 
+### 0.10.1
+
+- **Accent trigger closer to the records.** The click now has the length (15 ms) and shape measured on a 1984
+  electro record. For the classic fast hi-hat feel, light steps 1, 3 and 4 of every beat in the TOTAL ACCENT row.
+
 ### 0.10.0
 
 - **Sounds matched to a real TR-808.** Every instrument was measured against recordings of the machine. Still

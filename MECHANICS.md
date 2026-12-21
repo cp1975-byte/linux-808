@@ -69,13 +69,14 @@ desk by accident and stayed on the record. OPTION → Accent Trigger… gives th
 
 - a pulse on every lit step of the TOTAL ACCENT row, also where no instrument plays, off by default;
 - LEVEL of its own, so it works with the ACCENT knob at zero;
-- TONE from the bare pulse (20 ms wide, high-passed at 250 Hz: one click up, one down), the default and by ear
-  the sound of that record, to a "zap";
+- TONE from the bare pulse (the default) to a "zap". The pulse is two clicks of opposite sign, 15.3 ms apart, with
+  the length and shape measured on that record, where it is heard alone; the service notes say about 20 ms;
 - its own stereo output, Sub 12, in the multi-out layout;
-- a MIDI note (60 by default, 20 ms) for other instruments, plug-in only.
+- a MIDI note (60 by default, 15 ms) for other instruments, plug-in only.
 
-SOLO on an instrument silences it. The pulse shape and the zap are not measured on a machine: the
-reference recordings do not include this output. The MIDI file export leaves the trigger out; the audio
+SOLO on an instrument silences it. The shape is a formula fitted to the measurement, not a sample, and includes
+the effect of that studio's desk. The zap is not measured. On the record the pulse falls on steps 1, 3 and 4 of every
+beat, which fills in the fast notes between the hi-hats. The MIDI file export leaves the trigger out; the audio
 export includes it.
 
 ## Evidence used
