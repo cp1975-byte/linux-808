@@ -6,6 +6,7 @@ accent, per-instrument outputs, MIDI learn, MIDI/WAV export and loadable pattern
 including "LA Electro", a bank of 1980s-style electro-funk grooves and kits made for LINUX-808.
 
 LINUX-808 is based on Roland's original TR-808 plug-in.
+Not affiliated with or endorsed by Roland. Roland and TR-808 are trademarks of Roland Corporation.
 
 ![LINUX-808](docs/screenshot.png)
 
