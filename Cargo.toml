@@ -1,6 +1,6 @@
 [package]
 name = "linux808"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2021"
 
 # The plug-in (VST3 + CLAP) is the library; the stand-alone app is the binary.

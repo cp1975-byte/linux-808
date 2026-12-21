@@ -162,6 +162,8 @@ pub struct View {
     save_slot: usize,
     /// TEMPO typed in after a double-click on the display.
     tempo_text: Option<String>,
+    /// Put the cursor in the tempo box once, when it opens.
+    tempo_focus: bool,
     /// Times of the last TAP presses (seconds).
     taps: Vec<f64>,
 }
@@ -207,6 +209,7 @@ impl Default for View {
             picker: None,
             save_slot: 0,
             tempo_text: None,
+            tempo_focus: false,
             taps: Vec::new(),
         }
     }
@@ -576,18 +579,38 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
         if resp.hovered() {
             song.tempo += ui.input(|i| i.smooth_scroll_delta.y) * 0.05 * pn.flip;
         }
-        if resp.double_clicked() {
+        if resp.double_clicked() && view.tempo_text.is_none() {
             view.tempo_text = Some(format!("{:.1}", song.tempo));
+            view.tempo_focus = true;
         }
-        if let Some(text) = view.tempo_text.as_mut() {
-            let edit = egui::TextEdit::singleline(text).font(FontId::monospace(16.0 * pn.s)).desired_width(90.0 * pn.s);
-            let er = ui.put(pn.r(200.0, 151.0, 100.0, 28.0), edit);
-            er.request_focus();
-            if er.lost_focus() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                if let Ok(v) = text.trim().replace(',', ".").parse::<f32>() {
-                    song.tempo = v;
-                }
+        if view.tempo_text.is_some() {
+            // typed BPM: Enter or ✓ keeps it, Esc or ✕ cancels, clicking anywhere else keeps it too
+            let edit_rect = pn.r(150.0, 150.0, 120.0, 30.0);
+            let ok_rect = pn.r(276.0, 150.0, 30.0, 30.0);
+            let cancel_rect = pn.r(310.0, 150.0, 30.0, 30.0);
+            let text = view.tempo_text.as_mut().unwrap();
+            let edit = egui::TextEdit::singleline(text).font(FontId::monospace(16.0 * pn.s)).desired_width(110.0 * pn.s).hint_text("BPM");
+            let er = ui.put(edit_rect, edit);
+            if view.tempo_focus {
+                er.request_focus();
+                view.tempo_focus = false;
+            }
+            let ok = ui.put(ok_rect, egui::Button::new("✓")).on_hover_text("Use this tempo (Enter)").clicked();
+            let cancel = ui.put(cancel_rect, egui::Button::new("✕")).on_hover_text("Cancel (Esc)").clicked();
+            let (enter, esc, pressed_at) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape), if i.pointer.any_pressed() { i.pointer.interact_pos() } else { None }));
+            let clicked_away = pressed_at.is_some_and(|p| !edit_rect.contains(p) && !ok_rect.contains(p) && !cancel_rect.contains(p));
+            if cancel || esc {
                 view.tempo_text = None;
+            } else if ok || enter || clicked_away || er.lost_focus() {
+                let text = view.tempo_text.take().unwrap_or_default();
+                match text.trim().replace(',', ".").parse::<f32>() {
+                    Ok(v) if v.is_finite() => {
+                        let v = v.clamp(TEMPO_MIN, TEMPO_MAX);
+                        song.tempo = (v * 10.0).round() / 10.0;
+                        view.say(ui, format!("Tempo {:.1} BPM", song.tempo));
+                    }
+                    _ => view.say(ui, format!("\"{}\" isn't a tempo: type a number from {TEMPO_MIN} to {TEMPO_MAX}", text.trim())),
+                }
             }
         } else {
             pn.text(140.0, 165.0, Align2::LEFT_CENTER, format!("TEMPO  {:.1} BPM", song.tempo), 17.0, lcd_text);
@@ -1924,6 +1947,52 @@ mod tests {
         for events in frames {
             let input = egui::RawInput { screen_rect: Some(screen), events, ..Default::default() };
             let _ = ctx.run(input, |ctx| draw(ctx, engine, view, Host::Plugin));
+        }
+    }
+
+    /// Run frames with the given events (stand-alone, own tempo).
+    fn frames(ctx: &egui::Context, engine: &Arc<Mutex<Engine>>, view: &mut View, frames: Vec<Vec<egui::Event>>) {
+        let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 705.0));
+        for events in frames {
+            let input = egui::RawInput { screen_rect: Some(screen), events, ..Default::default() };
+            let _ = ctx.run(input, |ctx| draw(ctx, engine, view, Host::Standalone { sound: None }));
+        }
+    }
+
+    fn key(k: egui::Key) -> egui::Event {
+        egui::Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }
+    }
+
+    /// The typed-tempo box closes with Enter, with ✓, by clicking elsewhere (keeping the value) and
+    /// with Esc (cancelling); a word that isn't a number closes it and leaves the tempo alone.
+    #[test]
+    fn tempo_box_always_closes() {
+        let away = Pos2::new(900.0 * 0.75, 600.0 * 0.75);
+        let ok = Pos2::new(291.0 * 0.75, 165.0 * 0.75);
+        let press = |p: Pos2| vec![
+            vec![egui::Event::PointerMoved(p)],
+            vec![egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() }],
+            vec![egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() }],
+            vec![],
+        ];
+        let cases: Vec<(&str, Vec<Vec<egui::Event>>, f32)> = vec![
+            ("133", vec![vec![], vec![key(egui::Key::Enter)], vec![]], 133.0),
+            ("140.5", press(away), 140.5),
+            ("98", press(ok), 98.0),
+            ("150", vec![vec![], vec![key(egui::Key::Escape)], vec![]], 120.0),
+            ("fast", vec![vec![], vec![key(egui::Key::Enter)], vec![]], 120.0),
+        ];
+        for (typed, events, expect) in cases {
+            let ctx = egui::Context::default();
+            let mut song = Song::default();
+            song.tempo = 120.0;
+            let engine = Arc::new(Mutex::new(Engine::new(song, 44_100.0)));
+            let mut view = View::default();
+            view.tempo_text = Some(typed.to_string());
+            view.tempo_focus = true;
+            frames(&ctx, &engine, &mut view, events);
+            assert!(view.tempo_text.is_none(), "box still open after typing {typed}");
+            assert_eq!(engine.lock().unwrap().song.tempo, expect, "typed {typed}");
         }
     }
 
