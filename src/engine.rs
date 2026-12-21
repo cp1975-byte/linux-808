@@ -1,7 +1,7 @@
 //! Pattern memory, the step sequencer and the mixer (see MECHANICS.md).
 
 use crate::trig::{Trig, TrigOptions};
-use crate::synth::{soft_limit, Inst, Voice, VoiceParams, INSTRUMENTS};
+use crate::synth::{soft_limit, Metal, Inst, Voice, VoiceParams, INSTRUMENTS};
 use serde::{Deserialize, Serialize};
 
 pub const STEPS: usize = 16;
@@ -223,6 +223,12 @@ pub struct Options {
     /// ACCENT trigger out as a sound and as a MIDI note.
     #[serde(default)]
     pub trig: TrigOptions,
+    /// Worn components, 0 = as built .. 1 = badly aged (see `Wear`).
+    #[serde(default)]
+    pub age: f32,
+    /// Which machine: each number has its own set of component errors.
+    #[serde(default)]
+    pub unit: u32,
 }
 
 /// The stand-alone app's sample rates (the original's Sample Rate menu has four).
@@ -786,6 +792,9 @@ pub struct Engine {
     /// 1, or 2 when "Optimize for Lower CPU Usage" runs the voices at half rate.
     rate_div: u32,
     half: [(f32, f32); INSTS],
+    /// The six oscillators cymbal, hats and cowbell share. They never stop.
+    metal: Metal,
+    wear: Wear,
     /// ACCENT trigger: its sound, the wait (samples) of the next pulse, and the time left on a sent note.
     trig: Trig,
     trig_wait: Option<f64>,
@@ -794,10 +803,49 @@ pub struct Engine {
     pub trig_events: Vec<(u32, u8, bool)>,
 }
 
+/// Ageing. Nothing here is measured: it is a plausible picture of worn parts, warm-up and a weak
+/// power supply, scaled by the Age setting. At 0 it does nothing.
+struct Wear {
+    /// Slow drift with temperature, about −1..1.
+    warm: f32,
+    rng: u32,
+    /// How far the supply has dropped, and the smoothed value the voices see.
+    load: f32,
+    sag: f32,
+}
+
+impl Wear {
+    fn new() -> Self {
+        Self { warm: 0.0, rng: 0x2F6E_2B1, load: 0.0, sag: 0.0 }
+    }
+    /// A fixed error −1..1 for one part of one machine; small errors are more common than large ones.
+    fn part(unit: u32, part: u32) -> f32 {
+        let mut h = unit.wrapping_mul(0x9E37_79B1) ^ part.wrapping_mul(0x85EB_CA77) ^ 0x5bd1_e995;
+        let mut draw = || {
+            h ^= h >> 15;
+            h = h.wrapping_mul(0x2C1B_3C6D);
+            h ^= h >> 12;
+            h = h.wrapping_mul(0x297A_2D39);
+            h ^= h >> 15;
+            h as f32 / u32::MAX as f32
+        };
+        draw() + draw() - 1.0
+    }
+    /// Move the temperature on by `dt` seconds (it wanders over about half a minute).
+    fn drift(&mut self, dt: f32) {
+        self.rng ^= self.rng << 13;
+        self.rng ^= self.rng >> 17;
+        self.rng ^= self.rng << 5;
+        let r = self.rng as f32 / u32::MAX as f32 * 2.0 - 1.0;
+        self.warm += -self.warm * (dt / 30.0).min(1.0) + r * (dt / 30.0).sqrt() * 0.9;
+        self.warm = self.warm.clamp(-1.5, 1.5);
+    }
+}
+
 /// Voices that stay at the full sample rate in low-CPU mode.
 #[inline]
 fn full_rate(inst: Inst) -> bool {
-    matches!(inst, Inst::Cy | Inst::Oh | Inst::Ch)
+    matches!(inst, Inst::Cy | Inst::Oh | Inst::Ch | Inst::Cb)
 }
 
 impl Engine {
@@ -825,6 +873,8 @@ impl Engine {
             learn: None,
             rate_div: 1,
             half: [(0.0, 0.0); INSTS],
+            metal: Metal::new(),
+            wear: Wear::new(),
             trig: Trig::new(sr),
             trig_wait: None,
             trig_note: None,
@@ -968,8 +1018,22 @@ impl Engine {
         if INSTRUMENTS[idx] == Inst::Ch {
             self.voices[9].choke();
         }
-        let p = self.song.kit.params[idx];
+        let mut p = self.song.kit.params[idx];
         let alt = self.alt_for(idx);
+        let (age, unit) = (self.song.options.age.clamp(0.0, 1.0), self.song.options.unit);
+        let v = &mut self.voices[idx];
+        v.pitch = 1.0;
+        v.jitter = 1.0;
+        if age > 0.0 {
+            let part = |k: u32| Wear::part(unit, idx as u32 * 4 + k);
+            v.pitch = 1.0 + age * (0.03 * part(0) + 0.006 * self.wear.warm);
+            v.jitter = 1.0 + 3.0 * age;
+            p.decay = (p.decay + age * 0.12 * part(1)).clamp(0.0, 1.0);
+            p.tone = (p.tone + age * 0.10 * part(2)).clamp(0.0, 1.0);
+            // a loud hit pulls the supply down for a moment, the bass drum most of all
+            let pull = if INSTRUMENTS[idx] == Inst::Bd { 0.06 } else { 0.015 };
+            self.wear.load = (self.wear.load + age * pull * p.level * p.level * if accent { 1.6 } else { 1.0 }).min(0.12);
+        }
         let acc = if accent { self.song.kit.accent } else { 0.0 };
         self.voices[idx].trigger(p, alt, vel, acc);
         self.lights[idx] = 1.0;
@@ -1122,6 +1186,16 @@ impl Engine {
             gr[i] = g * a.sin() * std::f32::consts::SQRT_2;
         }
         let volume = self.song.volume * self.song.volume * 1.6;
+        let age = self.song.options.age.clamp(0.0, 1.0);
+        if age > 0.0 {
+            self.wear.drift(n as f32 / self.sr);
+        } else {
+            self.wear.load = 0.0;
+        }
+        for i in 0..6 {
+            self.metal.detune[i] = 1.0 + age * (0.04 * Wear::part(self.song.options.unit, 100 + i as u32) + 0.006 * self.wear.warm);
+        }
+        let (sag_in, sag_back) = (1.0 - (-1.0 / (0.004 * self.sr)).exp(), (-1.0 / (0.12 * self.sr)).exp());
         let soloed = self.song.solo.iter().any(|s| *s);
         self.trig_events.clear();
         for f in 0..n {
@@ -1197,15 +1271,19 @@ impl Engine {
                 l += tick;
                 r += tick;
             }
+            let bus = self.metal.next(self.sr);
+            self.wear.load *= sag_back;
+            self.wear.sag += (self.wear.load - self.wear.sag) * sag_in;
+            let supply = 1.0 - self.wear.sag;
             let even = self.rate_div == 1 || f % 2 == 0;
             for (idx, v) in self.voices.iter_mut().enumerate() {
                 let s = if self.rate_div == 1 || full_rate(v.inst) {
-                    if v.is_active() { v.next() } else { 0.0 }
+                    if v.is_active() { v.next_with(bus) * supply } else { 0.0 }
                 } else {
                     // half rate: a new sample every other frame, the frame between is interpolated
                     let h = &mut self.half[idx];
                     if even {
-                        let cur = if v.is_active() { v.next() } else { 0.0 };
+                        let cur = if v.is_active() { v.next_with(bus) * supply } else { 0.0 };
                         let out = (h.0 + cur) * 0.5;
                         *h = (cur, cur);
                         out
@@ -1333,6 +1411,34 @@ mod tests {
         // choosing D in AB mode plays C+D
         e.select_vars(vec![3], false);
         assert_eq!(e.play_vars, vec![2, 3]);
+    }
+
+    #[test]
+    fn age_changes_the_sound_only_when_asked() {
+        let run = |age: f32, unit: u32| {
+            let mut song = Song::default();
+            song.daw_lock = false;
+            song.options.age = age;
+            song.options.unit = unit;
+            let mut e = Engine::new(song, 48_000.0);
+            e.start();
+            let (mut l, mut r) = (vec![0.0f32; 96_000], vec![0.0f32; 96_000]);
+            for (a, b) in l.chunks_mut(480).zip(r.chunks_mut(480)) {
+                e.render_stereo(a, b);
+            }
+            l
+        };
+        let far = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
+        let new = run(0.0, 0);
+        assert_eq!(far(&new, &run(0.0, 7)), 0.0, "at 0 every machine is the same");
+        assert!(far(&new, &run(1.0, 0)) > 0.01);
+        assert!(far(&run(1.0, 1), &run(1.0, 2)) > 0.01, "machines differ");
+        let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+        let (a, b) = (rms(&new), rms(&run(1.0, 3)));
+        assert!((a / b).log10().abs() * 20.0 < 2.0, "about as loud: {a} {b}");
+        for k in 0..2000 {
+            assert!(Wear::part(k, k * 3).abs() <= 1.0);
+        }
     }
 
     #[test]

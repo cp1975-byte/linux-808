@@ -1535,6 +1535,17 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
                     (true, true) => "sound and MIDI note on",
                 });
             });
+            ui.horizontal(|ui| {
+                ui.label("Age");
+                ui.add(egui::Slider::new(&mut song.options.age, 0.0..=1.0).show_value(false))
+                    .on_hover_text("Worn parts: tuning and decay off by a little, slow drift, a supply that dips on loud hits. Fully left = as built");
+                ui.add_enabled_ui(song.options.age > 0.0, |ui| {
+                    if ui.button("Another Machine").on_hover_text("A different set of worn parts").clicked() {
+                        song.options.unit = (song.options.unit + 1) % 1000;
+                    }
+                    ui.weak(format!("no. {}", song.options.unit + 1));
+                });
+            });
             ui.checkbox(&mut song.options.flip_scroll, "Flip Scroll Direction").on_hover_text("The mouse wheel turns knobs the other way");
             if let Host::Standalone { sound } = host {
                 ui.separator();

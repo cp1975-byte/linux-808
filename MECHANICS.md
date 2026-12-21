@@ -32,7 +32,32 @@ One machine is one set of component tolerances, so another TR-808 will differ a 
 
 Still different: the cymbal with TONE at 10 dies away faster than the recording (138 against 214 ms
 at DECAY 0), and the soft clippers (GAIN above the centre, limiter) are not oversampled.
-Rim shot, claves, maracas, toms and congas keep their earlier models.
+
+
+### Since 0.10.0
+
+**Toms and congas.** One damped resonator each, fitted on the recordings at five TUNE positions. The pitch
+starts a little higher when the ring is loud (diodes across the network, service manual p.6).
+
+| | Pitch, TUNE 0 to 10 | Ring (time constant) |
+|---|---|---|
+| Low / mid / high tom | 81–99, 125–154, 170–212 Hz | 86, 56, 41 ms |
+| Low / mid / high conga | 185–225, 259–319, 375–466 Hz | 77, 39, 34 ms |
+
+**Rim shot.** Two resonators (492 and 1709 Hz) hit the swing-type VCA so hard that it switches between two
+levels; it starts 0.6 ms after the trigger and stops after about 10 ms. **Claves.** 2422 Hz, cut after about
+32 ms. **Maracas.** The noise swells for about 22 ms and stops at once.
+
+**Shared oscillators.** Cymbal, hats and cowbell listen to one set of six oscillators that never stops. The
+cowbell uses a pair of its own only when its TUNE (not on the machine) is moved.
+
+**Accent.** It raises the trigger pulse: about 4 V without accent, 4 to 14 V along the knob (p.4). Accented hits
+click more, bend further and saturate more. Loudness follows the manual's table; how much of the accent goes
+into the circuit and how much is plain level is estimated. The manual (p.5) links the bass drum's fast first
+half cycle to the accent; here it is on every hit, as in the recordings, whose accent setting is not known.
+
+**Age** (OPTION, off by default). Fixed errors per machine (pitch up to 3 %, oscillators up to 4 %, small DECAY
+and TONE offsets), slow drift, more spread per hit, and a supply that dips on loud hits. Not measured.
 
 ## Accent trigger
 
