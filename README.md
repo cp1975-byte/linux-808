@@ -5,8 +5,11 @@ A Linux rhythm-composer plug-in (VST3 + CLAP) and stand-alone app modelled on th
 accent, accent trigger (as a click or a MIDI note), per-instrument outputs, MIDI learn, MIDI/WAV export and loadable pattern/kit banks —
 including "LA Electro", a bank of 1980s-style electro-funk grooves and kits made for LINUX-808.
 
-LINUX-808 is an independent recreation inspired by Roland's original TR-808 plug-in.
-Not affiliated with or endorsed by Roland. Roland and TR-808 are trademarks of Roland Corporation.
+LINUX-808 is independent software. Its sounds are modelled on measurements of TR-808 hardware and on published
+service information. It includes no Roland samples or presets.
+
+Not affiliated with, authorised or endorsed by Roland. Roland and TR-808 are trademarks of Roland Corporation, used
+here only to describe what the software is modelled on.
 
 ![LINUX-808](docs/screenshot.png)
 
