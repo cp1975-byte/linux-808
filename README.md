@@ -16,6 +16,35 @@ Not affiliated with or endorsed by Roland. Roland and TR-808 are trademarks of R
 
 </details>
 
+## What's new
+
+### 0.10.0
+
+- **Sounds matched to a real TR-808.** Every instrument was measured against recordings of the machine. Still
+  fully synthesised: no samples are used or included.
+- **Accent as in the machine.** An accented hit drives the circuit harder, so attack, pitch and saturation change,
+  not only the volume.
+- **Accent trigger** (OPTION → Accent Trigger…): a click on every accented step, as on 1980s electro records. In a
+  DAW it can play from its own output (Sub 12) and send a MIDI note to other instruments.
+- **Shared oscillators.** Cymbal, hi-hats and cowbell use the same six, which never stop.
+- **Age** (OPTION): a worn machine, with slightly wrong tuning and slow drift. Off by default.
+- Far less aliasing in the cymbal, hi-hats and cowbell.
+
+Projects made with 0.7.0 or earlier open as before but sound different.
+
+<details><summary>Earlier versions</summary>
+
+**0.7.0**: the "LA Electro" bank, with 16 patterns and 8 kits.
+
+**0.6.1**: the box for typing the tempo always closes.
+
+**0.6.0**: tempo buttons, TAP and typed BPM; Sub Output panel; bank import and export; MIDI control switches;
+MIDI input and sample rate in the stand-alone app; left and right level meter.
+
+**0.5.0**: install packages for Ubuntu, Debian, Mint, Fedora, openSUSE and Arch.
+
+</details>
+
 ## Install
 
 Download the package for your distribution from the [Releases](../../releases) page and open it
@@ -32,11 +61,6 @@ the CLAP plug-in in `/usr/lib/clap` and the stand-alone app in the menu. Then re
 Needs a 64-bit (x86_64) system with glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40, or later).
 
 How the original machine makes its sounds: [HOW-THE-808-WORKS.md](HOW-THE-808-WORKS.md).
-
-## On the phone
-
-Open <https://cp1975-byte.github.io/linux-808/app/> in Safari, tap Share, then Add to Home Screen. It is a web
-app with the same sounds, works without internet, and shares its rhythms with the plug-in through bank files.
 
 ## Build
 
