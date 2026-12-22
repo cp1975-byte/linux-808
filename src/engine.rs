@@ -115,6 +115,9 @@ pub struct Pattern {
     /// ACCENT level stored with the pattern (the original keeps its AC LEVEL knob in the pattern).
     #[serde(default)]
     pub accent: Option<f32>,
+    /// Picking the pattern switches the accent trigger sound on; leaving it switches it off again.
+    #[serde(default)]
+    pub trig: bool,
 }
 
 impl Pattern {
@@ -129,6 +132,7 @@ impl Pattern {
             tempo: None,
             shuffle: None,
             accent: None,
+            trig: false,
         }
     }
     pub fn flam_ms(&self) -> f32 {
@@ -223,6 +227,9 @@ pub struct Options {
     /// ACCENT trigger out as a sound and as a MIDI note.
     #[serde(default)]
     pub trig: TrigOptions,
+    /// The user's trigger settings while a pattern has switched the sound on; they come back after it.
+    #[serde(default)]
+    pub trig_before: Option<TrigOptions>,
     /// Worn components, 0 = as built .. 1 = badly aged (see `Wear`).
     #[serde(default)]
     pub age: f32,
@@ -388,6 +395,11 @@ struct PresetPattern {
     shuffle: f32,
     #[serde(default)]
     accent: f32,
+    /// AB mode: A+B, C+D … play as one 32-step sequence.
+    #[serde(default)]
+    ab: bool,
+    #[serde(default)]
+    trig: bool,
 }
 
 /// One variation: LAST STEP and 12 rows of 16 letters (11 instruments, then TOTAL ACCENT).
@@ -432,6 +444,8 @@ fn bank_patterns(f: PresetFile) -> Vec<Pattern> {
             p.tempo = Some(pp.tempo);
             p.shuffle = Some(pp.shuffle);
             p.accent = Some(pp.accent);
+            p.ab = pp.ab;
+            p.trig = pp.trig;
             for (v, pv) in pp.vars.iter().enumerate().take(VARS) {
                 for (t, row) in pv.tracks.iter().enumerate().take(TRACKS) {
                     let tr = &mut p.vars[v].tracks[t];
@@ -625,7 +639,16 @@ impl Song {
     /// A preset pattern brings its tempo, swing and accent level (as in the original).
     pub fn pattern_settings(&mut self) {
         let p = &self.patterns[self.pattern.min(PATTERNS - 1)];
-        let (t, sh, ac) = (p.tempo, p.shuffle, p.accent);
+        let (t, sh, ac, trig) = (p.tempo, p.shuffle, p.accent, p.trig);
+        let o = &mut self.options;
+        if trig && !o.trig.on {
+            o.trig_before = Some(o.trig.clone());
+            o.trig = TrigOptions { on: true, level: 1.0, tone: 0.0, ..o.trig.clone() };
+        } else if !trig {
+            if let Some(before) = o.trig_before.take() {
+                o.trig = before;
+            }
+        }
         if let Some(t) = t {
             self.tempo = t.clamp(TEMPO_MIN, TEMPO_MAX);
         }
@@ -1576,12 +1599,31 @@ mod tests {
         assert_eq!(s.patterns[0].name, "Freeway Funk");
         assert_eq!(s.tempo, 126.0);
         assert_eq!(s.kits[0].name, "Electro Boom");
-        assert_eq!(s.patterns.iter().filter(|p| p.tempo.is_some()).count(), 16);
+        assert_eq!(s.patterns.iter().filter(|p| p.tempo.is_some()).count(), 17);
         let mut e = Engine::new(s, 48_000.0);
         e.start();
         let (mut l, mut r) = (vec![0.0; 48_000], vec![0.0; 48_000]);
         e.render_stereo(&mut l, &mut r);
         assert!(l.iter().any(|v| v.abs() > 0.05), "the first pattern plays");
+    }
+
+    /// "Nile Electro" brings the accent trigger along and takes it away again, unless the user had it on.
+    #[test]
+    fn pattern_switches_the_accent_trigger() {
+        let mut s = Song::default();
+        s.load_own_bank(0);
+        let nile = s.patterns.iter().position(|p| p.name == "Nile Electro").unwrap();
+        assert!(s.patterns[nile].ab && !s.options.trig.on);
+        let mut e = Engine::new(s, 48_000.0);
+        e.select_pattern(nile);
+        assert!(e.song.options.trig.on);
+        assert!((e.song.tempo - 127.1).abs() < 1e-3);
+        e.select_pattern(0);
+        assert_eq!(e.song.options.trig, TrigOptions::default());
+        e.song.options.trig.on = true;
+        e.select_pattern(nile);
+        e.select_pattern(0);
+        assert!(e.song.options.trig.on, "the user's own setting stays");
     }
 
     #[test]

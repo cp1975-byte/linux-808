@@ -2,7 +2,8 @@
 
 Patterns and kits written from scratch for LINUX-808 in the style of 1980s Los Angeles electro-funk
 (fast 808 grooves, syncopated kicks, claps on the backbeat, running 16th hats, cowbell hooks, tom
-rolls). Nothing here is taken from another product's banks.
+rolls). Nothing here is taken from another product's banks. "Nile Electro" is the exception to "from scratch":
+its rhythm and tempo follow a 1984 electro record, worked out by measurement; no audio of it is used.
 
 Step letters: . off, x on, w weak, f flam, 2/3/4 sub-step hits.
 Row order: BD SD LT MT HT RS CP CB CY OH CH ACC.
@@ -131,6 +132,21 @@ P.append(pattern("Robot Talk", 120.0, 0.0, 0.5,
     {"CB": "x.x...x.x.x...x.", "AC": "x..............."}))
 
 
+# 32 steps per pair (AB mode). A+B groove, C+D bare hats so the accent trigger fills the gaps, E+F with cowbell.
+KICK = ("x.....x.........", "x.....x...x..x..")
+BACK, TRIG = "....x.......x...", "x.xxx.xxx.xxx.xx"
+
+
+def nile(kick, hats, bell=EMPTY):
+    return var({"BD": kick, "SD": BACK, "CP": BACK, "CH": hats, "CB": bell, "AC": TRIG})
+
+
+P.append({"name": "Nile Electro", "scale": "Sixteenth", "tempo": 127.1, "shuffle": 0.0, "accent": 0.3,
+          "ab": True, "trig": True,
+          "vars": [nile(k, h, b) for h, b in [("x.xwx.xwx.xwx.xw", EMPTY), ("x.x.x.x.x.x.x.x.", EMPTY),
+                                              ("x.xwx.xwx.xwx.xw", "x.x.xx.xx.xx.xx.")] for k in KICK]})
+
+
 def p(level=0.8, tune=0.5, tone=0.5, decay=0.5, snappy=0.5, gain=0.5, pan=0.5):
     return {"level": level, "tune": tune, "tone": tone, "decay": decay, "snappy": snappy, "gain": gain, "pan": pan}
 
@@ -151,6 +167,7 @@ K = [
     kit("Long Tail", {"BD": dict(level=0.9, tune=0.4, decay=1.0, tone=0.35, gain=0.62), "SD": dict(decay=0.6, snappy=0.7), "CY": dict(decay=0.9, tone=0.6), "OH": dict(decay=0.6)}),
     kit("Tight Pop", {"BD": dict(level=0.85, decay=0.35, tone=0.75), "SD": dict(tone=0.7, snappy=0.6, decay=0.3), "CH": dict(level=0.75, decay=0.3), "OH": dict(decay=0.25), "CB": dict(level=0.65)}),
     kit("Rimshot Funk", {"BD": dict(level=0.88, tune=0.42, decay=0.75), "RS": dict(level=0.85, pan=0.4), "CP": dict(level=0.8), "CH": dict(level=0.7, pan=0.6), "OH": dict(decay=0.35, pan=0.6)}, maracas=True),
+    kit("Nile Trigger", {"BD": dict(level=1.0, decay=0.36, tone=0.95), "SD": dict(level=0.84, snappy=0.9, decay=1.0), "CP": dict(level=0.47), "CB": dict(level=0.45), "CH": dict(level=0.45)}, accent=0.3),
 ]
 
 json.dump({"name": "LA Electro", "patterns": P, "kits": K}, open(sys.argv[1], "w"), separators=(",", ":"))

@@ -21,6 +21,12 @@ here only to describe what the software is modelled on.
 
 ## What's new
 
+### 0.10.3
+
+- **New pattern, "Nile Electro"** (127 BPM), number 17 in the LA Electro bank, with a kit made for it, "Nile Trigger".
+  The accent trigger plays the fast notes between the hi-hats; the pattern switches it on by itself. Variations: A+B
+  the groove, C+D with fewer hi-hats, E+F with cowbell. To get it, load the bank again from BANK.
+
 ### 0.10.2
 
 - **Now open source** under the GNU General Public License, version 3 or later. The sound and the controls are the
