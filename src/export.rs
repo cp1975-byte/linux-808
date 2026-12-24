@@ -6,10 +6,16 @@ use crate::engine::{Engine, Kit, Pattern, Song, ACCENT, INSTS, NOTE_OUT, SHUFFLE
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-/// ~/LINUX-808 (created when needed).
+/// ~/LINUX-8080 (created when needed). Before the rename it was ~/LINUX-808: if only that one
+/// exists, it is renamed, so saved banks and exports stay where the program looks.
 pub fn home_dir() -> PathBuf {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    home.join("LINUX-808")
+    let dir = home.join("LINUX-8080");
+    let old = home.join("LINUX-808");
+    if !dir.exists() && old.is_dir() && std::fs::rename(&old, &dir).is_err() {
+        return old;
+    }
+    dir
 }
 
 pub fn export_dir() -> PathBuf {
@@ -206,7 +212,7 @@ pub fn wav_bytes(l: &[f32], r: &[f32], sr: u32) -> Vec<u8> {
     f
 }
 
-/// Write the variations of the current pattern to ~/LINUX-808/Export. Returns the file path.
+/// Write the variations of the current pattern to ~/LINUX-8080/Export. Returns the file path.
 pub fn export_pattern(song: &Song, vars: &[usize], tempo: f32, audio: bool) -> Result<PathBuf, String> {
     let pat = &song.patterns[song.pattern];
     let name = format!("{} {}", pat.name, label(vars));
@@ -240,7 +246,7 @@ pub struct Bank {
 
 const BANK_EXT: &str = "l808bank";
 
-/// The banks saved in ~/LINUX-808/Banks, by name.
+/// The banks saved in ~/LINUX-8080/Banks, by name.
 pub fn list_banks() -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(bank_dir())
         .map(|rd| {
@@ -286,7 +292,7 @@ pub fn delete_bank(name: &str) -> Result<(), String> {
     std::fs::remove_file(bank_path(name)).map_err(|e| e.to_string())
 }
 
-/// BANK → Import: a LINUX-808 bank file or a bank file saved by the original plug-in (.bin).
+/// BANK → Import: a LINUX-8080 bank file or a bank file saved by the original plug-in (.bin).
 pub fn import_bank_file(path: &std::path::Path) -> Result<Bank, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     if crate::bankfile::is_original_bank(&bytes) {
@@ -298,7 +304,7 @@ pub fn import_bank_file(path: &std::path::Path) -> Result<Bank, String> {
     serde_json::from_str(&text).map_err(|_| "not a bank file".to_string())
 }
 
-/// BANK → Export: the current patterns and kits as a LINUX-808 bank file at `path`.
+/// BANK → Export: the current patterns and kits as a LINUX-8080 bank file at `path`.
 pub fn export_bank_file(song: &Song, name: &str, path: &std::path::Path) -> Result<(), String> {
     let mut kits = song.kits.clone();
     if let Some(k) = kits.get_mut(song.kit_index) {

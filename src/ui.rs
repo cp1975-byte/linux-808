@@ -17,23 +17,29 @@ const GREY_BOX: Color32 = Color32::from_rgb(171, 175, 175);
 const GREY_DARK: Color32 = Color32::from_rgb(150, 153, 153);
 const INK: Color32 = Color32::from_rgb(234, 234, 234);
 const BLACK: Color32 = Color32::from_rgb(12, 12, 12);
-const CREAM: Color32 = Color32::from_rgb(236, 230, 204);
-const ORANGE: Color32 = Color32::from_rgb(239, 84, 53);
+/// Name plates under the knobs and on the instrument dial.
+const PLATE: Color32 = Color32::from_rgb(236, 230, 204);
+/// Knob caps and the main accent colour.
+const CAP: Color32 = Color32::from_rgb(239, 84, 53);
 const WORDMARK: Color32 = Color32::from_rgb(236, 96, 40);
-const STEP_RED: Color32 = Color32::from_rgb(240, 85, 69);
-const STEP_ORANGE: Color32 = Color32::from_rgb(249, 138, 58);
-const STEP_YELLOW: Color32 = Color32::from_rgb(229, 204, 79);
-const STEP_WHITE: Color32 = Color32::from_rgb(232, 222, 196);
+/// The 16 step keys, four groups.
+const STEP_1: Color32 = Color32::from_rgb(240, 85, 69);
+const STEP_2: Color32 = Color32::from_rgb(249, 138, 58);
+const STEP_3: Color32 = Color32::from_rgb(229, 204, 79);
+const STEP_4: Color32 = Color32::from_rgb(232, 222, 196);
 const LED_ON: Color32 = Color32::from_rgb(255, 40, 30);
 const LED_OFF: Color32 = Color32::from_rgb(70, 18, 16);
-const VAR_RED: Color32 = Color32::from_rgb(214, 44, 58);
+/// A–H while lit.
+const VAR_LIT: Color32 = Color32::from_rgb(214, 44, 58);
 const VAR_GREEN: Color32 = Color32::from_rgb(52, 207, 125);
 const SUB2: Color32 = Color32::from_rgb(120, 200, 245);
 const SUB3: Color32 = Color32::from_rgb(70, 200, 110);
 const SUB4: Color32 = Color32::from_rgb(50, 90, 210);
 const PURPLE: Color32 = Color32::from_rgb(170, 90, 230);
+/// Display text.
+const LCD_TEXT: Color32 = Color32::from_rgb(255, 120, 60);
 
-const PAD_COLORS: [Color32; 4] = [STEP_RED, STEP_ORANGE, STEP_YELLOW, STEP_WHITE];
+const PAD_COLORS: [Color32; 4] = [STEP_1, STEP_2, STEP_3, STEP_4];
 const CODES: [&str; 11] = ["BD", "SD", "LT", "MT", "HT", "RS", "CP", "CB", "CY", "OH", "CH"];
 /// Edit-window row order: TOTAL ACCENT, then COWBELL … BASS DRUM.
 const EDIT_ROWS: [usize; 12] = [ACCENT, 7, 8, 9, 10, 6, 5, 4, 3, 2, 1, 0];
@@ -179,6 +185,14 @@ impl View {
         self.popup = Some(Popup::Option);
     }
     /// Open the ACCENT TRIGGER panel.
+    /// Open the Help window (screenshots for the checks).
+    pub fn open_help(&mut self) {
+        self.popup = Some(Popup::Help);
+    }
+    /// Open the About window (screenshots for the checks).
+    pub fn open_about(&mut self) {
+        self.popup = Some(Popup::About);
+    }
     pub fn open_trig(&mut self) {
         self.popup = Some(Popup::Trig);
     }
@@ -542,7 +556,7 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
     pn.line((46.0, 612.0), (1552.0, 612.0), 3.0, LINE);
     pn.line((458.0, 137.0), (458.0, 605.0), 2.0, LINE);
     // own wordmark (top right)
-    pn.text(1370.0, 98.0, Align2::RIGHT_CENTER, "LINUX-808", 52.0, WORDMARK);
+    pn.text(1370.0, 98.0, Align2::RIGHT_CENTER, "LINUX-8080", 52.0, WORDMARK);
 
     // ---- display box: LIST / PATTERN / KIT ----
     pn.fill(46.0, 141.0, 404.0, 147.0, 4.0, GREY_BOX);
@@ -554,7 +568,7 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
         view.rename.clear();
     }
     let lcd = Color32::from_rgb(8, 8, 8);
-    let lcd_text = Color32::from_rgb(255, 120, 60);
+    let lcd_text = LCD_TEXT;
     pn.fill(128.0, 145.0, 249.0, 40.0, 4.0, lcd);
     // TEMPO (BPM): ◀ ▶ (Shift: 0.1), drag or scroll the display, double-click to type, TAP.
     // Inside a DAW with "Position Lock to DAW" on, the DAW's tempo rules and is shown instead.
@@ -712,9 +726,9 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
         let lp = ic + d * 64.0 * pn.s;
         let r = Rect::from_center_size(lp, Vec2::new(30.0, 15.0) * pn.s);
         let resp = ui.interact(r, ui.id().with(("isel", t)), Sense::click());
-        pn.painter.rect_filled(r, 2.0 * pn.s, if view.inst_select == t { ORANGE } else { CREAM });
+        pn.painter.rect_filled(r, 2.0 * pn.s, if view.inst_select == t { CAP } else { PLATE });
         pn.painter.text(r.center(), Align2::CENTER_CENTER, CODES[t], FontId::proportional(11.0 * pn.s), BLACK);
-        pn.painter.text(ic + d * 43.0 * pn.s, Align2::CENTER_CENTER, (t + 1).to_string(), FontId::proportional(10.0 * pn.s), ORANGE);
+        pn.painter.text(ic + d * 43.0 * pn.s, Align2::CENTER_CENTER, (t + 1).to_string(), FontId::proportional(10.0 * pn.s), CAP);
         if resp.clicked() {
             view.inst_select = t;
         }
@@ -752,7 +766,7 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
         if t == ACCENT {
             pn.text(cx, 148.0, Align2::CENTER_CENTER, "LEVEL", 16.0, INK);
             let mut a = song.kit.accent;
-            let r = knob(ui, pn, "acc", cx, 190.0, 26.0, ORANGE, &mut a, 0.5, "Accent");
+            let r = knob(ui, pn, "acc", cx, 190.0, 26.0, CAP, &mut a, 0.5, "Accent");
             song.kit.accent = a;
             midi_menu(ui, pn, &r, "accent", song, snap, view);
         } else {
@@ -771,7 +785,7 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
                     P::Level => 0.75,
                     _ => 0.5,
                 };
-                let cap = if i == 0 { ORANGE } else { INK };
+                let cap = if i == 0 { CAP } else { INK };
                 let r = knob(ui, pn, ("k", t, i, view.panel_view), cx, y + 42.0, if i == 0 { 26.0 } else { 24.0 }, cap, &mut v, def, label);
                 *param(&mut song.kit.params[t], *k) = v;
                 midi_menu(ui, pn, &r, &ctl_key(t, *k), song, snap, view);
@@ -790,7 +804,7 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
             };
             // PANEL view shows only GAIN / PAN / TUNE; the switches would sit on the TUNE knobs
             if let (Some((label, on)), false) = (alt, view.panel_view) {
-                pn.fill(x0 + 5.0, 379.0, 81.0, 21.0, 2.0, CREAM);
+                pn.fill(x0 + 5.0, 379.0, 81.0, 21.0, 2.0, PLATE);
                 pn.text(cx, 389.5, Align2::CENTER_CENTER, label, 13.0, BLACK);
                 let sw = pn.r(cx - 11.0, 412.0, 22.0, 52.0);
                 let resp = ui.interact(sw, ui.id().with(("sw", t)), Sense::click()).on_hover_text("Switch between the two sounds");
@@ -807,7 +821,7 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
             }
         }
         // name plate
-        pn.fill(x0 + 4.0, 480.0, 83.0, 21.0, 2.0, CREAM);
+        pn.fill(x0 + 4.0, 480.0, 83.0, 21.0, 2.0, PLATE);
         let name = match t {
             ACCENT => "ACCENT",
             _ => long_name(&song.kit, t),
@@ -823,14 +837,14 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
             let plate = ui.interact(pn.r(x0 + 4.0, 480.0, 83.0, 21.0), ui.id().with(("plate", t)), Sense::click()).on_hover_text("Right-click: output (main mix or own output)");
             if song.options.sub(t) {
                 // a small tag over the plate: this instrument plays from its own output
-                pn.fill(x0 + 22.0, 504.0, 47.0, 15.0, 2.0, STEP_ORANGE);
+                pn.fill(x0 + 22.0, 504.0, 47.0, 15.0, 2.0, STEP_2);
                 pn.text(cx, 511.5, Align2::CENTER_CENTER, out_label(song, t), 11.0, BLACK);
             }
             output_menu(&plate, song, view, t);
         }
     }
     // own wordmark (lower right)
-    pn.text(1365.0, 550.0, Align2::RIGHT_CENTER, "Analog Rhythm Machine   LINUX-808", 40.0, WORDMARK);
+    pn.text(1365.0, 550.0, Align2::RIGHT_CENTER, "Analog Rhythm Machine   LINUX-8080", 40.0, WORDMARK);
     pn.line((470.0, 572.0), (1540.0, 572.0), 2.0, WORDMARK);
     pn.text(1365.0, 590.0, Align2::RIGHT_CENTER, "Software Instrument", 20.0, INK);
 }
@@ -845,7 +859,7 @@ fn bottom_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, vi
     let labels = [("OPTION", 84.0), ("HELP", 171.0), ("ABOUT", 257.0), ("PANEL", 345.0)];
     for (i, (l, x)) in labels.iter().enumerate() {
         pn.text(*x, 694.0, Align2::CENTER_CENTER, *l, 16.0, BLACK);
-        let lit = if i == 3 && view.panel_view { Some(STEP_WHITE) } else { None };
+        let lit = if i == 3 && view.panel_view { Some(STEP_4) } else { None };
         if hw_button(ui, pn, ("menu", i), x - 28.0, 655.0, 55.0, 21.0, lit, "").clicked() {
             match i {
                 0 => view.popup = Some(Popup::Option),
@@ -866,7 +880,7 @@ fn bottom_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, vi
         let lit = if queued && blink {
             Some(VAR_GREEN)
         } else if chosen && !(snap.playing && playing_var == v && blink && snap.play_vars.len() > 1) {
-            Some(VAR_RED)
+            Some(VAR_LIT)
         } else {
             None
         };
@@ -899,7 +913,7 @@ fn bottom_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, vi
     if hw_button(ui, pn, "start", 145.0, 823.0, 142.0, 56.0, lit, "START / STOP").on_hover_text("Space").clicked() {
         actions.push(Action::StartStop);
     }
-    if hw_button(ui, pn, "edit", 318.0, 829.0, 55.0, 29.0, if view.edit_open { Some(STEP_WHITE) } else { None }, "").clicked() {
+    if hw_button(ui, pn, "edit", 318.0, 829.0, 55.0, 29.0, if view.edit_open { Some(STEP_4) } else { None }, "").clicked() {
         view.edit_open = !view.edit_open;
     }
     pn.text(345.0, 874.0, Align2::CENTER_CENTER, "EDIT", 16.0, BLACK);
@@ -1000,7 +1014,7 @@ fn edit_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view
             Some(e) => e == v,
             None => false,
         };
-        let lit = if sel { Some(STEP_WHITE) } else { Some(Color32::from_rgb(110, 112, 112)) };
+        let lit = if sel { Some(STEP_4) } else { Some(Color32::from_rgb(110, 112, 112)) };
         let resp = hw_button(ui, pn, ("evar", v), x, y, 50.0, 25.0, lit, ["A", "B", "C", "D", "E", "F", "G", "H"][v]);
         if resp.clicked() {
             view.edit_var = Some(if ab { v & !1 } else { v });
@@ -1031,12 +1045,12 @@ fn edit_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view
         });
     }
     let cur = view.edit_var.is_none();
-    if hw_button(ui, pn, "ecur", 323.0, 21.0, 60.0, 22.0, if cur { Some(STEP_WHITE) } else { Some(Color32::from_rgb(110, 112, 112)) }, "").clicked() {
+    if hw_button(ui, pn, "ecur", 323.0, 21.0, 60.0, 22.0, if cur { Some(STEP_4) } else { Some(Color32::from_rgb(110, 112, 112)) }, "").clicked() {
         view.edit_var = None;
     }
     pn.text(355.0, 57.0, Align2::CENTER_CENTER, "CURRENT", 15.0, BLACK);
     // AB: the hardware's AB mode — A+B (C+D, E+F, G+H) as one 32-step sequence
-    let ab_resp = hw_button(ui, pn, "eab", 323.0, 70.0, 60.0, 24.0, if ab { Some(STEP_ORANGE) } else { None }, "AB")
+    let ab_resp = hw_button(ui, pn, "eab", 323.0, 70.0, 60.0, 24.0, if ab { Some(STEP_2) } else { None }, "AB")
         .on_hover_text("AB mode: A+B, C+D, E+F, G+H play as one 32-step sequence, edited in one grid");
     if ab_resp.clicked() {
         let now_ab = !ab;
@@ -1058,8 +1072,8 @@ fn edit_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view
         song.patterns[pi].scale = pat_scale.next();
     }
     pn.text(475.0, 55.0, Align2::CENTER_CENTER, "SCALE", 15.0, INK);
-    pn.text(475.0, 82.0, Align2::CENTER_CENTER, pat_scale.label(), 14.0, STEP_ORANGE);
-    let modes = [(EditMode::LastStep, "LAST STEP", 630.0, PURPLE), (EditMode::Weak, "WEAK", 758.0, STEP_WHITE)];
+    pn.text(475.0, 82.0, Align2::CENTER_CENTER, pat_scale.label(), 14.0, STEP_2);
+    let modes = [(EditMode::LastStep, "LAST STEP", 630.0, PURPLE), (EditMode::Weak, "WEAK", 758.0, STEP_4)];
     for (m, label, x, c) in modes {
         let on = view.mode == m;
         if hw_button(ui, pn, ("mode", label), x - 26.0, 20.0, 52.0, 25.0, if on { Some(c) } else { None }, "").clicked() {
@@ -1069,7 +1083,7 @@ fn edit_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view
     }
     pn.fill(843.0, 12.0, 361.0, 52.0, 4.0, GREY_BOX);
     let flam_on = view.mode == EditMode::Flam;
-    if hw_button(ui, pn, "flam", 860.0, 20.0, 50.0, 25.0, if flam_on { Some(STEP_YELLOW) } else { None }, "").clicked() {
+    if hw_button(ui, pn, "flam", 860.0, 20.0, 50.0, 25.0, if flam_on { Some(STEP_3) } else { None }, "").clicked() {
         view.mode = if flam_on { EditMode::Normal } else { EditMode::Flam };
     }
     let ft = song.patterns[pi].flam_type;
@@ -1092,7 +1106,7 @@ fn edit_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view
     }
     pn.text(1148.0, 55.0, Align2::CENTER_CENTER, "SUB STEP", 15.0, BLACK);
     // PANEL + transport + close in the free corner
-    if hw_button(ui, pn, "epanel", 1216.0, 16.0, 84.0, 44.0, if view.panel_view { Some(STEP_WHITE) } else { None }, "PANEL")
+    if hw_button(ui, pn, "epanel", 1216.0, 16.0, 84.0, 44.0, if view.panel_view { Some(STEP_4) } else { None }, "PANEL")
         .on_hover_text("Knobs: GAIN / PAN / TUNE")
         .clicked()
     {
@@ -1102,7 +1116,7 @@ fn edit_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view
     if hw_button(ui, pn, "estart", 1310.0, 16.0, 128.0, 44.0, lit, "START / STOP").clicked() {
         actions.push(Action::StartStop);
     }
-    if hw_button(ui, pn, "eclose", 1448.0, 16.0, 104.0, 44.0, Some(STEP_WHITE), "CLOSE").clicked() {
+    if hw_button(ui, pn, "eclose", 1448.0, 16.0, 104.0, 44.0, Some(STEP_4), "CLOSE").clicked() {
         view.edit_open = false;
     }
     // PLAY: choose what plays (variations A–H and the pattern) without leaving the edit window
@@ -1114,7 +1128,7 @@ fn edit_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view
         let lit = if queued && blink_q {
             Some(VAR_GREEN)
         } else if chosen {
-            Some(VAR_RED)
+            Some(VAR_LIT)
         } else {
             None
         };
@@ -1145,7 +1159,7 @@ fn edit_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view
     let disp = pn.r(930.0, 74.0, 244.0, 26.0);
     pn.painter.rect_filled(disp, 3.0 * pn.s, Color32::from_rgb(8, 8, 8));
     if snap.queued_pattern.is_none() || blink_q {
-        pn.text(938.0, 87.0, Align2::LEFT_CENTER, format!("{:02} {}", shown + 1, song.patterns[shown].name), 14.0, Color32::from_rgb(255, 120, 60));
+        pn.text(938.0, 87.0, Align2::LEFT_CENTER, format!("{:02} {}", shown + 1, song.patterns[shown].name), 14.0, LCD_TEXT);
     }
     if ui.interact(disp, ui.id().with("epdisp"), Sense::click()).on_hover_text("Click to open the pattern list").clicked() {
         view.popup = Some(Popup::List);
@@ -1181,7 +1195,7 @@ fn edit_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view
         pn.text(x + pitch / 2.0 - 1.0, 129.0, Align2::CENTER_CENTER, (s + 1).to_string(), if ab { 12.0 } else { 15.0 }, INK);
     }
     if ab {
-        pn.line((535.0 + 16.0 * pitch - 1.0, 118.0), (535.0 + 16.0 * pitch - 1.0, 558.0), 3.0, STEP_ORANGE);
+        pn.line((535.0 + 16.0 * pitch - 1.0, 118.0), (535.0 + 16.0 * pitch - 1.0, 558.0), 3.0, STEP_2);
     }
     let parts: Vec<usize> = if ab { vec![base, base + 1] } else { vec![ev] };
     pn.text(475.0, 129.0, Align2::CENTER_CENTER, "SHUFFLE", 15.0, INK);
@@ -1236,12 +1250,12 @@ fn edit_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view
         let ind_w = if view.plugin && t < INSTS { 60.0 } else { 122.0 };
         pn.fill(233.0, y, ind_w, 26.0, 3.0, Color32::from_rgb(10, 10, 10));
         let (pv, _) = snap.now[t];
-        pn.text(233.0 + ind_w / 2.0, y + 13.0, Align2::CENTER_CENTER, ["A", "B", "C", "D", "E", "F", "G", "H"][pv], 15.0, if snap.playing { VAR_RED } else { Color32::from_rgb(110, 40, 40) });
+        pn.text(233.0 + ind_w / 2.0, y + 13.0, Align2::CENTER_CENTER, ["A", "B", "C", "D", "E", "F", "G", "H"][pv], 15.0, if snap.playing { VAR_LIT } else { Color32::from_rgb(110, 40, 40) });
         if view.plugin && t < INSTS {
             // OUT: main mix or the instrument's own sub output (click to switch)
             let sub = song.options.sub(t);
             let label = out_label(song, t);
-            let r = hw_button(ui, pn, ("out", t), 297.0, y + 1.0, 58.0, 24.0, if sub { Some(STEP_ORANGE) } else { None }, &label)
+            let r = hw_button(ui, pn, ("out", t), 297.0, y + 1.0, 58.0, 24.0, if sub { Some(STEP_2) } else { None }, &label)
                 .on_hover_text("Output: MIX = main output, SUB n = own output in the DAW (click to switch)");
             if r.clicked() {
                 set_sub(song, t, !sub);
@@ -1250,11 +1264,11 @@ fn edit_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view
         }
         if t < INSTS {
             let m = song.mute[t];
-            if hw_button(ui, pn, ("m", t), 365.0, y + 1.0, 24.0, 24.0, if m { Some(STEP_ORANGE) } else { None }, "M").clicked() {
+            if hw_button(ui, pn, ("m", t), 365.0, y + 1.0, 24.0, 24.0, if m { Some(STEP_2) } else { None }, "M").clicked() {
                 song.mute[t] = !m;
             }
             let so = song.solo[t];
-            if hw_button(ui, pn, ("s", t), 395.0, y + 1.0, 24.0, 24.0, if so { Some(STEP_YELLOW) } else { None }, "S").clicked() {
+            if hw_button(ui, pn, ("s", t), 395.0, y + 1.0, 24.0, 24.0, if so { Some(STEP_3) } else { None }, "S").clicked() {
                 song.solo[t] = !so;
             }
             // shuffle slider
@@ -1329,7 +1343,7 @@ fn edit_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view
             let fill = if beyond {
                 Color32::from_rgb(28, 28, 30)
             } else if st.on {
-                let base = if t == ACCENT { STEP_WHITE } else { STEP_RED };
+                let base = if t == ACCENT { STEP_4 } else { STEP_1 };
                 if st.weak { base.linear_multiply(0.45) } else { base }
             } else {
                 BLACK
@@ -1337,7 +1351,7 @@ fn edit_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view
             pn.painter.rect_filled(rect.expand(1.5 * pn.s), 4.0 * pn.s, Color32::from_rgb(4, 4, 4));
             pn.painter.rect_filled(rect, 3.0 * pn.s, fill);
             if st.on && st.flam {
-                pn.fill(x + 3.0, y + 19.0, cell_w - 6.0, 5.0, 1.0, STEP_YELLOW);
+                pn.fill(x + 3.0, y + 19.0, cell_w - 6.0, 5.0, 1.0, STEP_3);
             }
             if st.on && st.sub >= 2 {
                 let c = match st.sub {
@@ -1377,7 +1391,15 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
         Popup::SubOut => "Sub Output",
         Popup::Trig => "Accent Trigger",
     };
-    egui::Window::new(title).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_TOP, [0.0, 12.0]).constrain(true).show(ctx, |ui| match p {
+    let (subtitle, width) = match p {
+        Popup::List => ("Patterns, kits and banks", 720.0),
+        Popup::Option => ("Settings for the sound, the outputs and your DAW", 880.0),
+        Popup::Help => ("Keys, mouse and MIDI", 640.0),
+        Popup::About => ("", 420.0),
+        Popup::SubOut => ("Send each sound to its own output", 960.0),
+        Popup::Trig => ("The ACCENT trigger pulse as a sound and as a MIDI note", 520.0),
+    };
+    popup_frame(ctx, title, subtitle, width, &mut open, |ui| match p {
         Popup::List => {
             let cur = snap.queued_pattern.unwrap_or(song.pattern);
             bank_row(ui, song, view);
@@ -1396,7 +1418,8 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
                 song.normalize();
             }
             let cols = 4;
-            egui::ScrollArea::vertical().max_height(330.0).auto_shrink([false, true]).show(ui, |ui| {
+            egui::ScrollArea::vertical().id_salt("list-scroll").max_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
+                ui.spacing_mut().interact_size.y = 18.0;
                 if !view.list_kit {
                     let rows = PATTERNS / cols;
                     egui::Grid::new("plist").num_columns(cols).spacing([10.0, 2.0]).show(ui, |ui| {
@@ -1404,7 +1427,7 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
                             for c in 0..cols {
                                 let i = row + c * rows;
                                 let text = format!("{:02} {}", i + 1, song.patterns[i].name);
-                                if ui.add_sized([150.0, 18.0], egui::SelectableLabel::new(cur == i, text)).clicked() {
+                                if ui.add_sized([158.0, 19.0], egui::SelectableLabel::new(cur == i, text)).clicked() {
                                     actions.push(Action::SelectPattern(i));
                                     view.rename = song.patterns[i].name.clone();
                                 }
@@ -1420,7 +1443,7 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
                                 let i = row + c * rows;
                                 let name = if i == song.kit_index { song.kit.name.clone() } else { song.kits[i].name.clone() };
                                 let sel = song.kit_index == i;
-                                if ui.add_sized([150.0, 18.0], egui::SelectableLabel::new(sel, format!("{:02} {}", i + 1, name))).clicked() {
+                                if ui.add_sized([158.0, 19.0], egui::SelectableLabel::new(sel, format!("{:02} {}", i + 1, name))).clicked() {
                                     song.select_kit(i);
                                     view.rename = name;
                                 }
@@ -1476,171 +1499,328 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
             });
         }
         Popup::Option => {
-            // Items as in the original's OPTION menu (manual p.12).
-            ui.horizontal(|ui| {
-                ui.label("Layout:");
-                ui.radio_value(&mut song.options.compact, false, "Original");
-                ui.radio_value(&mut song.options.compact, true, "Compact");
-            });
-            ui.separator();
-            if let Host::Plugin = host {
-                ui.horizontal(|ui| {
-                    if ui.button("Initialize MIDI Control Mapping").on_hover_text("Back to the standard CC numbers (see Help)").clicked() {
-                        song.cc_map = default_cc_map();
-                        view.say(ui, "MIDI control mapping initialized");
-                    }
-                    if ui.button("Clear MIDI Control Mapping").clicked() {
-                        song.cc_map.clear();
-                        view.say(ui, "MIDI control mapping cleared");
-                    }
-                });
-                ui.label("MIDI Learn: right-click a knob and choose Learn MIDI CC.");
-                // Setup (as in the original): MIDI CTRL Input / MIDI CTRL Output
-                ui.horizontal(|ui| {
-                    let mut input = !song.options.midi_ctrl_in_off;
-                    if ui.checkbox(&mut input, "MIDI CTRL Input").on_hover_text("MIDI CCs from the DAW move the knobs").changed() {
-                        song.options.midi_ctrl_in_off = !input;
-                    }
-                    ui.checkbox(&mut song.options.midi_ctrl_out, "MIDI CTRL Output").on_hover_text("Moving a knob sends its MIDI CC to the DAW (to record knob moves or drive other gear)");
-                });
-                ui.separator();
-                ui.checkbox(&mut song.daw_lock, "Position Lock to DAW").on_hover_text("Play and stop with the DAW and follow its position");
-                ui.separator();
-            }
-            ui.label("Pattern to DAW (right-click A–H, then drag the file into your DAW):");
-            ui.horizontal(|ui| {
-                ui.radio_value(&mut song.options.export_audio, false, "Export Pattern as MIDI");
-                ui.radio_value(&mut song.options.export_audio, true, "Export Pattern as Audio");
-                if ui.button("Open folder").clicked() {
-                    export::open_folder(&export::export_dir());
-                }
-            });
-            ui.separator();
-            ui.checkbox(&mut song.options.low_cpu, "Optimize for Lower CPU Usage").on_hover_text("The sounds are computed at half rate: less work, slightly duller cymbals and hi-hats");
-            ui.horizontal(|ui| {
-                if ui.button("Sub Output…").on_hover_text("Send each sound to its own output in your DAW").clicked() {
-                    view.popup = Some(Popup::SubOut);
-                }
-                let n = (0..INSTS).filter(|&i| song.options.sub(i)).count();
-                ui.weak(if n == 0 { "all sounds on the main output".to_string() } else { format!("{n} sound(s) on their own output") });
-            });
-            ui.horizontal(|ui| {
-                if ui.button("Accent Trigger…").on_hover_text("The machine's ACCENT trigger pulse as a sound, and as a MIDI note").clicked() {
-                    view.popup = Some(Popup::Trig);
-                }
-                ui.weak(match (song.options.trig.on, song.options.trig.midi) {
-                    (false, false) => "off",
-                    (true, false) => "sound on",
-                    (false, true) => "MIDI note on",
-                    (true, true) => "sound and MIDI note on",
-                });
-            });
-            ui.horizontal(|ui| {
-                ui.label("Sound Engine");
-                ui.radio_value(&mut song.options.circuit, false, "Tuned to Hardware")
-                    .on_hover_text("Every voice matched to recordings of a real TR-808");
-                ui.radio_value(&mut song.options.circuit, true, "Circuit Simulation")
-                    .on_hover_text("Every voice is computed part by part from the service-manual schematic: each resistor, capacitor, diode, transistor and op-amp");
-            });
-            ui.horizontal(|ui| {
-                ui.label("Age");
-                ui.add(egui::Slider::new(&mut song.options.age, 0.0..=1.0).show_value(false))
-                    .on_hover_text("Worn parts: tuning and decay off by a little, slow drift, a supply that dips on loud hits. Fully left = as built");
-                ui.add_enabled_ui(song.options.age > 0.0, |ui| {
-                    if ui.button("Another Machine").on_hover_text("A different set of worn parts").clicked() {
-                        song.options.unit = (song.options.unit + 1) % 1000;
-                    }
-                    ui.weak(format!("no. {}", song.options.unit + 1));
-                });
-            });
-            ui.checkbox(&mut song.options.flip_scroll, "Flip Scroll Direction").on_hover_text("The mouse wheel turns knobs the other way");
-            if let Host::Standalone { sound } = host {
-                ui.separator();
-                ui.label(format!("Sound output: {}", sound.unwrap_or("none found")));
-                // Setup (as in the original stand-alone): sample rate, MIDI input
-                ui.horizontal(|ui| {
-                    ui.label("Sample rate:");
-                    let cur = song.options.rate();
-                    egui::ComboBox::from_id_salt("srate").selected_text(format!("{:.1} kHz", cur as f32 / 1000.0)).show_ui(ui, |ui| {
-                        for r in crate::engine::SAMPLE_RATES {
-                            if ui.selectable_label(cur == r, format!("{:.1} kHz", r as f32 / 1000.0)).clicked() {
-                                song.options.sample_rate = r;
+            // Items as in the original's OPTION menu (manual p.12), grouped.
+            ui.columns(2, |cols| {
+                let ui = &mut cols[0];
+                section(ui, "Sound", |ui| {
+                    row(ui, "Engine", |ui| {
+                        ui.radio_value(&mut song.options.circuit, false, "Tuned to Hardware")
+                            .on_hover_text("Every voice matched to recordings of a real machine");
+                        ui.radio_value(&mut song.options.circuit, true, "Circuit Simulation")
+                            .on_hover_text("Every voice is computed part by part from the service-manual schematic: each resistor, capacitor, diode, transistor and op-amp");
+                    });
+                    row(ui, "Age", |ui| {
+                        ui.spacing_mut().slider_width = 110.0;
+                        ui.add(egui::Slider::new(&mut song.options.age, 0.0..=1.0).show_value(false))
+                            .on_hover_text("Worn parts: tuning and decay off by a little, slow drift, a supply that dips on loud hits. Fully left = as built");
+                        ui.add_enabled_ui(song.options.age > 0.0, |ui| {
+                            if ui.button("Another Machine").on_hover_text("A different set of worn parts").clicked() {
+                                song.options.unit = (song.options.unit + 1) % 1000;
                             }
-                        }
+                            ui.weak(format!("no. {}", song.options.unit + 1));
+                        });
+                    });
+                    row(ui, "CPU", |ui| {
+                        ui.checkbox(&mut song.options.low_cpu, "Optimize for Lower CPU Usage").on_hover_text("The sounds are computed at half rate: less work, slightly duller cymbals and hi-hats");
                     });
                 });
-                ui.horizontal(|ui| {
-                    ui.label("MIDI Input:");
-                    let devices = MIDI_DEVICES.lock().map(|d| d.clone()).unwrap_or_default();
-                    let shown = match song.options.midi_in.as_str() {
-                        "" => "All MIDI devices".to_string(),
-                        "none" => "None".to_string(),
-                        d => d.to_string(),
-                    };
-                    egui::ComboBox::from_id_salt("midiin").selected_text(shown).width(260.0).show_ui(ui, |ui| {
-                        if ui.selectable_label(song.options.midi_in.is_empty(), "All MIDI devices").clicked() {
-                            song.options.midi_in.clear();
+                section(ui, "Outputs", |ui| {
+                    row(ui, "Sub outputs", |ui| {
+                        if ui.button("Sub Output…").on_hover_text("Send each sound to its own output in your DAW").clicked() {
+                            view.popup = Some(Popup::SubOut);
                         }
-                        if ui.selectable_label(song.options.midi_in == "none", "None").clicked() {
-                            song.options.midi_in = "none".into();
+                        let n = (0..INSTS).filter(|&i| song.options.sub(i)).count();
+                        ui.weak(if n == 0 { "all on main".to_string() } else { format!("{n} on their own") });
+                    });
+                    row(ui, "Accent trigger", |ui| {
+                        if ui.button("Accent Trigger…").on_hover_text("The machine's ACCENT trigger pulse as a sound, and as a MIDI note").clicked() {
+                            view.popup = Some(Popup::Trig);
                         }
-                        for d in devices {
-                            if ui.selectable_label(song.options.midi_in == d, &d).clicked() {
-                                song.options.midi_in = d.clone();
-                            }
+                        ui.weak(match (song.options.trig.on, song.options.trig.midi) {
+                            (false, false) => "off",
+                            (true, false) => "sound",
+                            (false, true) => "MIDI note",
+                            (true, true) => "sound + MIDI",
+                        });
+                    });
+                });
+                section(ui, "Panel", |ui| {
+                    row(ui, "Layout", |ui| {
+                        ui.radio_value(&mut song.options.compact, false, "Original");
+                        ui.radio_value(&mut song.options.compact, true, "Compact");
+                    });
+                    row(ui, "Mouse wheel", |ui| {
+                        ui.checkbox(&mut song.options.flip_scroll, "Flip Scroll Direction").on_hover_text("The mouse wheel turns knobs the other way");
+                    });
+                });
+                let ui = &mut cols[1];
+                section(ui, "Patterns to your DAW", |ui| {
+                    row(ui, "Export as", |ui| {
+                        ui.radio_value(&mut song.options.export_audio, false, "MIDI");
+                        ui.radio_value(&mut song.options.export_audio, true, "Audio");
+                        if ui.button("Open folder").clicked() {
+                            export::open_folder(&export::export_dir());
                         }
                     });
-                    let mut input = !song.options.midi_ctrl_in_off;
-                    if ui.checkbox(&mut input, "MIDI CTRL Input").on_hover_text("MIDI CCs move the knobs").changed() {
-                        song.options.midi_ctrl_in_off = !input;
-                    }
+                    ui.weak("Right-click A–H, then drag the file into your DAW.");
                 });
-                ui.weak("MIDI notes play the sounds (36 BD, 38 SD …), 24–31 pick A–H, 32 start, 33 stop.");
-                ui.label("Use LINUX-808 inside your DAW (VST3 and CLAP):");
-                if ui.button("Install plug-in for my DAW").clicked() {
-                    match install_plugin() {
-                        Ok(m) => view.say(ui, m),
-                        Err(e) => view.say(ui, format!("Could not install: {e}")),
-                    }
+                if let Host::Plugin = host {
+                    section(ui, "In your DAW", |ui| {
+                        row(ui, "MIDI control", |ui| {
+                            let mut input = !song.options.midi_ctrl_in_off;
+                            if ui.checkbox(&mut input, "Input").on_hover_text("MIDI CCs from the DAW move the knobs").changed() {
+                                song.options.midi_ctrl_in_off = !input;
+                            }
+                            ui.checkbox(&mut song.options.midi_ctrl_out, "Output").on_hover_text("Moving a knob sends its MIDI CC to the DAW (to record knob moves or drive other gear)");
+                        });
+                        row(ui, "CC mapping", |ui| {
+                            if ui.button("Initialize").on_hover_text("Back to the standard CC numbers (see Help)").clicked() {
+                                song.cc_map = default_cc_map();
+                                view.say(ui, "MIDI control mapping initialized");
+                            }
+                            if ui.button("Clear").clicked() {
+                                song.cc_map.clear();
+                                view.say(ui, "MIDI control mapping cleared");
+                            }
+                        });
+                        row(ui, "Sync", |ui| {
+                            ui.checkbox(&mut song.daw_lock, "Position Lock to DAW").on_hover_text("Play and stop with the DAW and follow its position");
+                        });
+                        ui.weak("MIDI Learn: right-click a knob and choose Learn MIDI CC.");
+                    });
                 }
-            }
-            ui.separator();
-            ui.label("Shift + drag on a knob: fine adjustment. Double-click: default value.");
+                if let Host::Standalone { sound } = host {
+                    section(ui, "Stand-alone", |ui| {
+                        row(ui, "Sound output", |ui| {
+                            ui.label(sound.unwrap_or("none found"));
+                        });
+                        // Setup (as in the original stand-alone): sample rate, MIDI input
+                        row(ui, "Sample rate", |ui| {
+                            let cur = song.options.rate();
+                            egui::ComboBox::from_id_salt("srate").selected_text(format!("{:.1} kHz", cur as f32 / 1000.0)).show_ui(ui, |ui| {
+                                for r in crate::engine::SAMPLE_RATES {
+                                    if ui.selectable_label(cur == r, format!("{:.1} kHz", r as f32 / 1000.0)).clicked() {
+                                        song.options.sample_rate = r;
+                                    }
+                                }
+                            });
+                        });
+                        row(ui, "MIDI input", |ui| {
+                            let devices = MIDI_DEVICES.lock().map(|d| d.clone()).unwrap_or_default();
+                            let shown = match song.options.midi_in.as_str() {
+                                "" => "All MIDI devices".to_string(),
+                                "none" => "None".to_string(),
+                                d => d.to_string(),
+                            };
+                            egui::ComboBox::from_id_salt("midiin").selected_text(shown).width(200.0).show_ui(ui, |ui| {
+                                if ui.selectable_label(song.options.midi_in.is_empty(), "All MIDI devices").clicked() {
+                                    song.options.midi_in.clear();
+                                }
+                                if ui.selectable_label(song.options.midi_in == "none", "None").clicked() {
+                                    song.options.midi_in = "none".into();
+                                }
+                                for d in devices {
+                                    if ui.selectable_label(song.options.midi_in == d, &d).clicked() {
+                                        song.options.midi_in = d.clone();
+                                    }
+                                }
+                            });
+                        });
+                        row(ui, "", |ui| {
+                            let mut input = !song.options.midi_ctrl_in_off;
+                            if ui.checkbox(&mut input, "MIDI CTRL Input").on_hover_text("MIDI CCs move the knobs").changed() {
+                                song.options.midi_ctrl_in_off = !input;
+                            }
+                        });
+                        ui.weak("MIDI notes play the sounds (36 BD, 38 SD …); 24–31 pick A–H, 32 start, 33 stop.");
+                    });
+                    section(ui, "Use it in your DAW", |ui| {
+                        row(ui, "VST3 + CLAP", |ui| {
+                            if ui.button("Install plug-in for my DAW").clicked() {
+                                match install_plugin() {
+                                    Ok(m) => view.say(ui, m),
+                                    Err(e) => view.say(ui, format!("Could not install: {e}")),
+                                }
+                            }
+                        });
+                    });
+                }
+            });
+            ui.add_space(6.0);
+            ui.weak("Shift + drag on a knob: fine adjustment · Double-click: default value · Esc or a click outside: close");
         }
         Popup::Help => {
-            ui.label("Space: START / STOP");
-            ui.label("TEMPO: ◀ ▶ (Shift: 0.1 BPM), TAP, drag or scroll the display, double-click it to type the BPM");
-            ui.label("  (in a DAW the DAW's tempo rules while OPTION → Position Lock to DAW is ticked)");
-            ui.label("A–H: choose the variation (Shift-click to chain several)");
-            ui.label("INSTRUMENT SELECT: which instrument the 16 lights show while playing");
-            ui.label("Pads BD–CH: play the sounds");
-            ui.label("PANEL: switch the knobs to GAIN / PAN / TUNE (also in the edit window)");
-            ui.label("EDIT: open the step editor");
-            ui.label("AB (edit window): A+B, C+D, E+F, G+H play as one 32-step sequence");
-            ui.label("Right-click A–H: export the variation as a MIDI or audio file for your DAW");
-            ui.label("Right-click a knob (in a DAW): Learn / Forget MIDI CC");
-            ui.label("OPTION → Sub Output… (in a DAW): send each sound to its own output");
-            ui.label("OPTION → Accent Trigger…: a click or zap on every step of the TOTAL ACCENT row");
-            ui.separator();
-            ui.label("MIDI notes: 24–31 variation A–H, 32 start, 33 stop, 35/36 BD, 37 RS, 38/40 SD, 39 CP,");
-            ui.label("41/43 LT, 42/44 CH, 45/47 MT, 46 OH, 48/50 HT, 49 CY, 51/56 CB,");
-            ui.label("62 HC, 63 MC, 64 LC, 70 MA, 75 CL");
-            ui.label("Standard MIDI CC: 7 volume, 9 shuffle, 71 accent, 20–29 BD/SD, 46–63 toms/RS/CP/CH, 81–88 OH/CY/CB");
+            let grid = |ui: &mut egui::Ui, id: &str, items: &[(&str, &str)]| {
+                egui::Grid::new(id).num_columns(2).spacing([14.0, 6.0]).show(ui, |ui| {
+                    for (k, v) in items {
+                        ui.label(egui::RichText::new(*k).strong().color(INK));
+                        ui.label(egui::RichText::new(*v).color(GREY_BOX));
+                        ui.end_row();
+                    }
+                });
+            };
+            section(ui, "Playing", |ui| {
+                grid(ui, "h1", &[
+                    ("Space", "START / STOP"),
+                    ("TEMPO", "◀ ▶ (Shift: 0.1 BPM), TAP, drag or scroll the display, double-click to type"),
+                    ("", "In a DAW, the DAW's tempo rules while Position Lock to DAW is ticked"),
+                    ("A–H", "Choose the variation (Shift-click to chain several)"),
+                    ("Pads BD–CH", "Play the sounds"),
+                    ("INSTRUMENT SELECT", "Which instrument the 16 lights show while playing"),
+                ]);
+            });
+            section(ui, "Editing", |ui| {
+                grid(ui, "h2", &[
+                    ("EDIT", "Open the step editor"),
+                    ("PANEL", "Switch the knobs to GAIN / PAN / TUNE"),
+                    ("AB", "A+B, C+D, E+F, G+H play as one 32-step sequence (edit window)"),
+                    ("Right-click A–H", "Export the variation as a MIDI or audio file for your DAW"),
+                    ("Right-click a knob", "Learn / Forget MIDI CC (in a DAW)"),
+                ]);
+            });
+            section(ui, "MIDI", |ui| {
+                grid(ui, "h3", &[
+                    ("Notes", "24–31 A–H · 32 start · 33 stop · 35/36 BD · 37 RS · 38/40 SD · 39 CP"),
+                    ("", "41/43 LT · 42/44 CH · 45/47 MT · 46 OH · 48/50 HT · 49 CY · 51/56 CB"),
+                    ("", "62 HC · 63 MC · 64 LC · 70 MA · 75 CL"),
+                    ("CC", "7 volume · 9 shuffle · 71 accent · 20–29 BD/SD · 46–63 toms/RS/CP/CH · 81–88 OH/CY/CB"),
+                ]);
+            });
         }
         Popup::SubOut => sub_out_panel(ui, song, host),
         Popup::Trig => trig_panel(ui, song, host),
         Popup::About => {
-            ui.heading("LINUX-808");
-            ui.label("Analog-style rhythm machine — VST3 / CLAP plug-in and stand-alone app for Linux.");
-            ui.label("All sounds are synthesised in real time; no samples.");
-            ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
-            ui.label("Free software under the GNU GPL, version 3 or later. It comes with no warranty.");
-            ui.label("Source: github.com/cp1975-byte/linux-808");
+            ui.vertical_centered(|ui| {
+                ui.label(egui::RichText::new("LINUX-8080").size(34.0).color(WORDMARK));
+                ui.label(egui::RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(GREY_BOX));
+                ui.add_space(10.0);
+                ui.label("Analog-style rhythm machine for Linux: VST3 / CLAP plug-in and stand-alone app.");
+                ui.label("Every sound is synthesised in real time; no samples.");
+                ui.add_space(8.0);
+                ui.weak("Free software under the GNU GPL, version 3 or later. It comes with no warranty.");
+                ui.weak("Not made by, or connected with, Roland Corporation.");
+                ui.add_space(6.0);
+                ui.hyperlink_to("github.com/cp1975-byte/linux-808", "https://github.com/cp1975-byte/linux-808");
+            });
         }
     });
     if !open {
         view.popup = None;
     }
+}
+
+/// The look of the pop-up windows and their widgets (the panel's greys, its orange as accent).
+fn popup_style(ctx: &egui::Context) {
+    ctx.style_mut(|st| {
+        let v = &mut st.visuals;
+        v.window_fill = Color32::from_rgb(30, 31, 32);
+        v.panel_fill = Color32::from_rgb(30, 31, 32);
+        v.window_stroke = Stroke::new(1.0, Color32::from_rgb(78, 80, 82));
+        v.window_corner_radius = egui::CornerRadius::same(12);
+        v.window_shadow = egui::epaint::Shadow { offset: [0, 10], blur: 30, spread: 0, color: Color32::from_black_alpha(150) };
+        v.popup_shadow = egui::epaint::Shadow { offset: [0, 4], blur: 12, spread: 0, color: Color32::from_black_alpha(120) };
+        v.selection.bg_fill = CAP.gamma_multiply(0.45);
+        v.selection.stroke = Stroke::new(1.0, WORDMARK);
+        v.hyperlink_color = WORDMARK;
+        v.extreme_bg_color = Color32::from_rgb(14, 14, 14);
+        v.override_text_color = None;
+        let r = egui::CornerRadius::same(3);
+        v.widgets.noninteractive.corner_radius = r;
+        v.widgets.inactive.corner_radius = r;
+        v.widgets.hovered.corner_radius = r;
+        v.widgets.active.corner_radius = r;
+        v.widgets.open.corner_radius = r;
+        v.widgets.inactive.weak_bg_fill = Color32::from_rgb(54, 56, 57);
+        v.widgets.inactive.bg_fill = Color32::from_rgb(54, 56, 57);
+        v.widgets.hovered.weak_bg_fill = Color32::from_rgb(70, 72, 73);
+        v.widgets.hovered.bg_fill = Color32::from_rgb(70, 72, 73);
+        v.widgets.hovered.bg_stroke = Stroke::new(1.0, CAP.gamma_multiply(0.8));
+        v.widgets.active.weak_bg_fill = CAP.gamma_multiply(0.6);
+        v.widgets.active.bg_fill = CAP.gamma_multiply(0.6);
+        v.widgets.inactive.fg_stroke = Stroke::new(1.0, INK);
+        st.spacing.item_spacing = Vec2::new(8.0, 7.0);
+        st.spacing.button_padding = Vec2::new(10.0, 4.0);
+        st.spacing.interact_size.y = 24.0;
+    });
+}
+
+/// A pop-up window: the panel dims behind it, it sits in the middle with its own header and close
+/// button; Esc or a click outside closes it.
+fn popup_frame(ctx: &egui::Context, title: &str, subtitle: &str, width: f32, open: &mut bool, add: impl FnOnce(&mut egui::Ui)) {
+    popup_style(ctx);
+    let screen = ctx.screen_rect();
+    egui::Area::new(egui::Id::new("popup-backdrop")).order(egui::Order::Middle).fixed_pos(screen.min).show(ctx, |ui| {
+        let r = ui.allocate_rect(screen, Sense::click());
+        ui.painter().rect_filled(screen, 0.0, Color32::from_black_alpha(130));
+        if r.clicked() {
+            *open = false;
+        }
+    });
+    let width = width.min(screen.width() - 40.0);
+    egui::Window::new(title)
+        .id(egui::Id::new(("popup", title)))
+        .title_bar(false)
+        .resizable(false)
+        .collapsible(false)
+        .auto_sized()
+        .order(egui::Order::Foreground)
+        .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+        .frame(egui::Frame::window(&ctx.style()).inner_margin(egui::Margin::same(18)))
+        .show(ctx, |ui| {
+            ui.set_width(width);
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(title).size(21.0).strong().color(INK));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let (r, close) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::click());
+                    let bg = if close.hovered() { Color32::from_rgb(70, 72, 73) } else { Color32::TRANSPARENT };
+                    ui.painter().rect_filled(r, 6.0, bg);
+                    let c = r.center();
+                    let k = 6.0;
+                    let st = Stroke::new(1.8, if close.hovered() { INK } else { GREY_BOX });
+                    ui.painter().line_segment([c + Vec2::new(-k, -k), c + Vec2::new(k, k)], st);
+                    ui.painter().line_segment([c + Vec2::new(-k, k), c + Vec2::new(k, -k)], st);
+                    let close = close.on_hover_text("Close (Esc)");
+                    if close.clicked() {
+                        *open = false;
+                    }
+                });
+            });
+            if !subtitle.is_empty() {
+                ui.label(egui::RichText::new(subtitle).color(GREY_DARK));
+            }
+            let y = ui.cursor().top() + 2.0;
+            let x = ui.max_rect().x_range();
+            ui.painter().hline(x, y, Stroke::new(2.0, CAP));
+            ui.add_space(12.0);
+            egui::ScrollArea::vertical().id_salt("popup-scroll").max_height((screen.height() - 150.0).max(200.0)).auto_shrink([false, true]).show(ui, |ui| {
+                add(ui);
+            });
+        });
+    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        *open = false;
+    }
+}
+
+/// A titled group inside a pop-up window.
+fn section(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
+    ui.add_space(2.0);
+    ui.label(egui::RichText::new(title.to_uppercase()).size(11.5).strong().color(WORDMARK));
+    egui::Frame::new().fill(Color32::from_rgb(40, 41, 42)).corner_radius(8).inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        add(ui);
+    });
+    ui.add_space(6.0);
+}
+
+/// One line in a section: a name on the left, its controls after it, all lined up.
+fn row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        ui.allocate_ui_with_layout(Vec2::new(96.0, 24.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.set_min_width(96.0);
+            ui.label(egui::RichText::new(label).color(GREY_BOX));
+        });
+        add(ui);
+    });
 }
 
 /// ACCENT TRIGGER panel: the machine's accent trigger pulse as a sound and as a MIDI note.
@@ -1685,8 +1865,6 @@ fn sub_out_panel(ui: &mut egui::Ui, song: &mut Song, host: Host) {
     }
     let mut order: Vec<usize> = (0..INSTS).collect();
     order.sort_by_key(|&i| SUB_OF[i]);
-    ui.label(egui::RichText::new("SUB OUTPUT").color(Color32::from_gray(150)).size(15.0));
-    ui.add_space(4.0);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         for &i in &order {
@@ -1722,7 +1900,7 @@ fn sub_out_panel(ui: &mut egui::Ui, song: &mut Song, host: Host) {
         ui.label("In your DAW: outputs 1-2 are the main mix, Sub 1 is outputs 3-4, Sub 2 is 5-6 … Sub 11 is 23-24. Sub 12 (25-26) is the Accent Trigger.");
         ui.weak("The DAW must load the plug-in with its \"Multi-out\" layout (most do this by themselves).");
     } else {
-        ui.label("Separate outputs only exist when LINUX-808 runs inside your DAW (VST3 or CLAP).");
+        ui.label("Separate outputs only exist when LINUX-8080 runs inside your DAW (VST3 or CLAP).");
         ui.label("The stand-alone app plays every sound through the main output.");
     }
 }
@@ -1758,7 +1936,7 @@ fn bank_choices() -> Vec<(String, BankSrc)> {
 fn load_choice(song: &mut Song, choice: &(String, BankSrc)) -> Result<(), String> {
     match choice.1 {
         BankSrc::Factory(0) => {
-            // the preset bank as it starts: with LINUX-808's own patterns and kits after it
+            // the preset bank as it starts: with LINUX-8080's own patterns and kits after it
             let f = Song::default();
             apply_bank(song, export::Bank { name: choice.0.clone(), patterns: f.patterns, kits: f.kits });
         }
@@ -1823,7 +2001,7 @@ fn picker_result(ctx: &egui::Context, song: &mut Song, view: &mut View) {
     view.msg = Some((text, now));
 }
 
-/// BANK: all patterns and kits as one file in ~/LINUX-808/Banks (manual p.9–10: NEW / LOAD / SAVE / DELETE).
+/// BANK: all patterns and kits as one file in ~/LINUX-8080/Banks (manual p.9–10: NEW / LOAD / SAVE / DELETE).
 fn bank_row(ui: &mut egui::Ui, song: &mut Song, view: &mut View) {
     if view.bank_name.is_empty() {
         view.bank_name = song.bank.clone();
@@ -1875,7 +2053,7 @@ fn bank_row(ui: &mut egui::Ui, song: &mut Song, view: &mut View) {
             for (i, (name, _)) in crate::engine::FACTORY_BANKS.iter().enumerate() {
                 if ui.selectable_label(song.bank == *name, *name).clicked() {
                     if i == 0 {
-                        // the preset bank as it starts: with LINUX-808's own patterns and kits after it
+                        // the preset bank as it starts: with LINUX-8080's own patterns and kits after it
                         let f = Song::default();
                         song.patterns = f.patterns;
                         song.kits = f.kits;
@@ -1894,7 +2072,7 @@ fn bank_row(ui: &mut egui::Ui, song: &mut Song, view: &mut View) {
             if !crate::engine::FACTORY_BANKS.is_empty() {
                 ui.separator();
             }
-            ui.weak("LINUX-808's own banks:");
+            ui.weak("LINUX-8080's own banks:");
             for (i, (name, _)) in crate::engine::OWN_BANKS.iter().enumerate() {
                 if ui.selectable_label(song.bank == *name, *name).clicked() {
                     song.load_own_bank(i);
@@ -1949,7 +2127,7 @@ fn bank_row(ui: &mut egui::Ui, song: &mut Song, view: &mut View) {
         if ui.button("Delete").on_hover_text("Delete the saved bank file with this name").clicked() {
             view.confirm = Some("delete");
         }
-        if ui.button("Import…").on_hover_text("Load a bank file from anywhere: one exported from LINUX-808, or a .bin bank saved by the original plug-in").clicked() {
+        if ui.button("Import…").on_hover_text("Load a bank file from anywhere: one exported from LINUX-8080, or a .bin bank saved by the original plug-in").clicked() {
             start_picker(view, false, String::new());
         }
         if ui.button("Export…").on_hover_text("Save the current patterns and kits as a bank file anywhere (to share or back up)").clicked() {
@@ -1967,7 +2145,7 @@ fn bank_row(ui: &mut egui::Ui, song: &mut Song, view: &mut View) {
             } else {
                 format!("Delete the bank file \"{}\"?", view.bank_name.trim())
             };
-            ui.colored_label(STEP_ORANGE, q);
+            ui.colored_label(STEP_2, q);
             if ui.button("OK").clicked() {
                 if what == "new" {
                     song.patterns = (0..PATTERNS).map(|i| Pattern::new(&format!("Pattern {:02}", i + 1))).collect();
@@ -2000,7 +2178,7 @@ pub fn install_plugin() -> Result<String, String> {
     let dir = exe.parent().ok_or("no program folder")?;
     let mut so = dir.join("liblinux808.so");
     if !so.exists() {
-        so = dir.join("LINUX-808.clap");
+        so = dir.join("LINUX-8080.clap");
     }
     if !so.exists() {
         return Err(format!("the plug-in file {} was not found", so.display()));
@@ -2008,14 +2186,18 @@ pub fn install_plugin() -> Result<String, String> {
     let home = std::path::PathBuf::from(std::env::var_os("HOME").ok_or("no home folder")?);
     let clap_dir = home.join(".clap");
     std::fs::create_dir_all(&clap_dir).map_err(|e| e.to_string())?;
-    std::fs::copy(&so, clap_dir.join("LINUX-808.clap")).map_err(|e| e.to_string())?;
-    let vst_dir = home.join(".vst3").join("LINUX-808.vst3").join("Contents").join("x86_64-linux");
+    std::fs::copy(&so, clap_dir.join("LINUX-8080.clap")).map_err(|e| e.to_string())?;
+    let vst_dir = home.join(".vst3").join("LINUX-8080.vst3").join("Contents").join("x86_64-linux");
     std::fs::create_dir_all(&vst_dir).map_err(|e| e.to_string())?;
-    std::fs::copy(&so, vst_dir.join("LINUX-808.so")).map_err(|e| e.to_string())?;
-    // Earlier test builds of this plug-in were installed as RITMO-80: take those out so it isn't listed twice.
-    let _ = std::fs::remove_file(clap_dir.join("RITMO-80.clap"));
-    let _ = std::fs::remove_dir_all(home.join(".vst3").join("RITMO-80.vst3"));
-    Ok("Installed. Rescan plug-ins in your DAW and look for LINUX-808.".into())
+    std::fs::copy(&so, vst_dir.join("LINUX-8080.so")).map_err(|e| e.to_string())?;
+    // Earlier copies of this plug-in, under its old names (RITMO-80, then LINUX-808 before 0.10.6):
+    // take those out so the DAW doesn't list it twice. The plug-in IDs are unchanged, so projects
+    // saved with the old name open with this one.
+    for old in ["RITMO-80", "LINUX-808"] {
+        let _ = std::fs::remove_file(clap_dir.join(format!("{old}.clap")));
+        let _ = std::fs::remove_dir_all(home.join(".vst3").join(format!("{old}.vst3")));
+    }
+    Ok("Installed. Rescan plug-ins in your DAW and look for LINUX-8080.".into())
 }
 
 #[cfg(test)]
@@ -2117,7 +2299,7 @@ mod tests {
         assert_eq!(e.song.kit.name, e.song.kits[1].name);
     }
 
-    /// TEMPO ▶ / ◀ change the BPM when LINUX-808 keeps its own tempo; with Position Lock to DAW on,
+    /// TEMPO ▶ / ◀ change the BPM when LINUX-8080 keeps its own tempo; with Position Lock to DAW on,
     /// the DAW's tempo rules and the buttons leave it alone.
     #[test]
     fn tempo_buttons() {

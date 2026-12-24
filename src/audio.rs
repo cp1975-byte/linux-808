@@ -63,7 +63,7 @@ impl Pulse {
             // About 40 ms of buffered sound keeps the pads responsive.
             let bytes = (rate / 25) * 4;
             let attr = PaBufferAttr { maxlength: u32::MAX, tlength: bytes, prebuf: u32::MAX, minreq: u32::MAX, fragsize: u32::MAX };
-            let app = CString::new("LINUX-808").unwrap();
+            let app = CString::new("LINUX-8080").unwrap();
             let stream = CString::new("Rhythm machine").unwrap();
             let mut err: c_int = 0;
             let handle = new(std::ptr::null(), app.as_ptr(), 1, std::ptr::null(), stream.as_ptr(), &spec, std::ptr::null(), &attr, &mut err);

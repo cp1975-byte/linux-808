@@ -1,6 +1,6 @@
-"""Writes LINUX-808's own "LA Electro" bank (src/own_banks/la_electro.json).
+"""Writes LINUX-8080's own "LA Electro" bank (src/own_banks/la_electro.json).
 
-Patterns and kits written from scratch for LINUX-808 in the style of 1980s Los Angeles electro-funk
+Patterns and kits written from scratch for LINUX-8080 in the style of 1980s Los Angeles electro-funk
 (fast 808 grooves, syncopated kicks, claps on the backbeat, running 16th hats, cowbell hooks, tom
 rolls). Nothing here is taken from another product's banks. "Nile Electro" is the exception to "from scratch":
 its rhythm and tempo follow a 1984 electro record, worked out by measurement; no audio of it is used.

@@ -1,8 +1,8 @@
-# LINUX-808 mechanics sheet
+# LINUX-8080 mechanics sheet
 
 ## Sound engine since 0.9.1
 
-What changed in `src/synth.rs` compared with LINUX-808 0.7.0. Where this section and the tables below
+What changed in `src/synth.rs` compared with LINUX-8080 0.7.0. Where this section and the tables below
 disagree, this section is right.
 
 Reference: Michael Fischer's TR-808 sample set (1994, one real machine, each knob at 0 / 2.5 / 5 / 7.5 / 10).
@@ -189,7 +189,7 @@ Vpp row, and the decay times and frequencies land within 10 % and 3 % of the tab
   Forget MIDI CC, manual p.11). One CC per knob; a learned CC drives only that knob.
 - Position Lock to DAW (see above).
 - Drag & Drop Pattern as MIDI / Audio: a plug-in window on Linux cannot hand a drag to the DAW, so
-  right-click A–H exports the variation (or the AB pair) to ~/LINUX-808/Export as a MIDI file
+  right-click A–H exports the variation (or the AB pair) to ~/LINUX-8080/Export as a MIDI file
   (format 0, 96 ppq, channel 10, notes as in the table above, velocity 100 / accent 127 /
   weak 50) or as a 24-bit 44.1 kHz WAV loop (rendered twice, the second pass kept so tails wrap).
 - Optimize for Lower CPU Usage: the voices run at half the sample rate (linear interpolation);
@@ -211,7 +211,7 @@ Vpp row, and the decay times and frequencies land within 10 % and 3 % of the tab
 - OPTION / HELP / ABOUT are also in the edit window.
 - Flip Scroll Direction: the mouse wheel turns knobs and the tempo the other way.
 - Banks (manual p.9–10): Memory Select has BANK Save / Load / New / Delete; a bank file
-  (~/LINUX-808/Banks/*.l808bank) holds all 16 patterns and 16 kits.
+  (~/LINUX-8080/Banks/*.l808bank) holds all 16 patterns and 16 kits.
 
 ## Not built
 
@@ -227,7 +227,7 @@ Vpp row, and the decay times and frequencies land within 10 % and 3 % of the tab
   (1 byte, or 2 / 4 / 8 nibbles per value); sizes match the script exactly (+16).
 - 32 preset patterns ("Preset 001"–"032") and 10 preset kits (808 Basic Kit 1/2, Drive Kit 1–4,
   Long BD, HighTuned, HighTunedCng, LowTunedCng) are built in as memories 1–32 and kits 1–10;
-  LINUX-808's own patterns and kits follow. Older saved songs get the presets added in free slots.
+  LINUX-8080's own patterns and kits follow. Older saved songs get the presets added in free slots.
 - Step value: low byte = level (0x50 normal, 0x32 weak), bits 8–11 = sub step 2/3/4 hits,
   bit 15 = flam; value 1 in bits 8–11 (28 steps, all in a few patterns) is read as flam (estimated).
 - ACCENT bit 0 = step 1: 794 hits fall on accents that way against 395 the other way round.
@@ -244,7 +244,7 @@ Vpp row, and the decay times and frequencies land within 10 % and 3 % of the tab
 - Measured on Roland's plug-in (Wine + yabridge + REAPER, COMPARISON-ROLAND-PLUGIN.md). Below the
   centre each step cuts 0.625 dB, the same for every instrument: −10 dB at −16, −40 dB at −64, silent
   at −128. Above it each step adds about 0.3 dB of drive into a hard saturator; BD is nearly square
-  from +64. LINUX-808 follows this curve (gain_cut / gain_drive). Each instrument saturates towards
+  from +64. LINUX-8080 follows this curve (gain_cut / gain_drive). Each instrument saturates towards
   DRIVE_CEIL: the quiet voices go to about 3.5 dB above the bass drum's normal peak, as in Roland's;
   the louder ones go to 3.5 dB above their own.
 - The "Drive" preset kits (GAIN raised to 158–247, LEVEL about halved) fit this.
@@ -267,15 +267,15 @@ Vpp row, and the decay times and frequencies land within 10 % and 3 % of the tab
 - The original opens a modal "SUB OUTPUT" panel from OPTION (ScriptView: panelType subOutA, 11
   subOutButton controls, instId 0–10, value vm.vs.subOut = one bit per instrument, saved with the
   project). Each lit button takes that instrument off the main output and onto its own output.
-- LINUX-808 has the same panel (OPTION → Sub Output…), buttons in output order Sub 1–11
+- LINUX-8080 has the same panel (OPTION → Sub Output…), buttons in output order Sub 1–11
   (BD SD LT MT HT RS CP CH OH CY CB); outputs 1-2 = mix, Sub n = outputs 2n+1 / 2n+2.
 
 ## Audit against the original's panels (ScriptView.xml / ScriptViewCommon.xml)
 
-Every panel and control of the original was listed and checked against LINUX-808.
+Every panel and control of the original was listed and checked against LINUX-8080.
 - Added after the audit:
   - BANK ◀ ▶ (ManagePatchBank dec/inc).
-  - BANK Import… / Export… (ManagePatchBank import/export). Import reads LINUX-808 banks and the
+  - BANK Import… / Export… (ManagePatchBank import/export). Import reads LINUX-8080 banks and the
     original's .bin bank files. The reader is in bankfile.rs and was checked against all nine
     converted banks: weak step = level < 64, swing = max(0, (raw − 128) / 127), and empty slots
     are named "----------------".
@@ -288,7 +288,7 @@ Every panel and control of the original was listed and checked against LINUX-808
   per-instrument shuffle, TOTAL ACCENT, A–H, the pads, rename, invert wheel.
 - Stand-alone Setup, added later: Sample Rate (44.1 / 48 / 88.2 / 96 kHz, as in the original's four
   sampleRate values; the output reopens at the new rate) and MIDI Input through the ALSA sequencer
-  (client "LINUX-808", port "MIDI In"; all devices, none, or one device). Checked by sending a
+  (client "LINUX-8080", port "MIDI In"; all devices, none, or one device). Checked by sending a
   note-on 36 and CC 7 with aplaymidi: both arrived and were decoded.
 - Not reproduced: activation/login panels (Roland account).
 
@@ -296,18 +296,18 @@ Every panel and control of the original was listed and checked against LINUX-808
 
 - ◀ ▶ next to the TEMPO display (±1 BPM, Shift ±0.1), TAP (average of the last 2–5 taps,
   restarting after a 2 s pause), double-click the display to type, drag or scroll as before.
-- In the plug-in the DAW's tempo is used while "Position Lock to DAW" is on. With it off, LINUX-808
+- In the plug-in the DAW's tempo is used while "Position Lock to DAW" is on. With it off, LINUX-8080
   plays at its own TEMPO (before this change it always took the DAW's tempo).
 
-## LINUX-808's own banks
+## LINUX-8080's own banks
 
 - "LA Electro": 16 patterns (A groove, B variation, C fill, D break) and 8 kits, written from
-  scratch for LINUX-808 in the style of 1980s Los Angeles electro-funk (tools/make_la_electro.py).
+  scratch for LINUX-8080 in the style of 1980s Los Angeles electro-funk (tools/make_la_electro.py).
   A 17th pattern, "Nile Electro", with a ninth kit, follows the rhythm and tempo of a 1984 electro record, worked
   out by measurement. It plays in AB mode and switches the accent trigger on; picking another pattern brings the
   earlier trigger settings back.
   Nothing in it comes from the original's banks. It ships in every build, including the public
-  packages, under BANK → Load… → "LINUX-808's own banks" (and BANK ◀ ▶).
+  packages, under BANK → Load… → "LINUX-8080's own banks" (and BANK ◀ ▶).
 
 ## Circuit simulation (Option menu → Sound Engine)
 

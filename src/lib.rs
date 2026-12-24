@@ -1,4 +1,4 @@
-//! LINUX-808 as a VST3 / CLAP instrument plug-in.
+//! LINUX-8080 as a VST3 / CLAP instrument plug-in.
 
 pub mod bankfile;
 pub mod circuit;
@@ -98,7 +98,7 @@ impl Default for Ritmo80 {
 }
 
 impl Plugin for Ritmo80 {
-    const NAME: &'static str = "LINUX-808";
+    const NAME: &'static str = "LINUX-8080";
     const VENDOR: &'static str = "Craft Anything";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";

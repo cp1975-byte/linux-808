@@ -146,7 +146,7 @@ fn read_pattern(rec: &[u8], name: String) -> Pattern {
     p
 }
 
-/// Read an original bank file into a LINUX-808 bank (empty slots stop the list; the rest is padded).
+/// Read an original bank file into a LINUX-8080 bank (empty slots stop the list; the rest is padded).
 pub fn read_original_bank(bytes: &[u8], bank_name: &str) -> Result<Bank, String> {
     if !is_original_bank(bytes) {
         return Err("not a bank file from the original plug-in".into());

@@ -1,4 +1,4 @@
-//! LINUX-808 stand-alone app (the same engine and panel as the plug-in).
+//! LINUX-8080 stand-alone app (the same engine and panel as the plug-in).
 
 mod audio;
 mod midi;
@@ -100,6 +100,8 @@ fn main() -> eframe::Result<()> {
     let open_options = args.iter().any(|a| a == "--options");
     let open_sub_out = args.iter().any(|a| a == "--subout");
     let open_trig = args.iter().any(|a| a == "--trig");
+    let open_help = args.iter().any(|a| a == "--helpwin");
+    let open_about = args.iter().any(|a| a == "--about");
     let plugin_look = args.iter().any(|a| a == "--plugin-look");
     let ab = args.iter().any(|a| a == "--ab");
     let compact = args.iter().any(|a| a == "--compact");
@@ -152,7 +154,7 @@ fn main() -> eframe::Result<()> {
     midi::start(engine.clone());
 
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("LINUX-808 — Analog Rhythm Machine")
+        .with_title("LINUX-8080 — Analog Rhythm Machine")
         .with_inner_size([1200.0, (if open_edit { 1214.0 } else { 940.0 } - if compact { 118.0 + if open_edit { 0.0 } else { 48.0 } } else { 0.0 }) * 0.75])
         .with_min_inner_size([800.0, 470.0]);
     if screenshot.is_some() {
@@ -164,7 +166,7 @@ fn main() -> eframe::Result<()> {
     }
     let options = eframe::NativeOptions { viewport, ..Default::default() };
     eframe::run_native(
-        "LINUX-808",
+        "LINUX-8080",
         options,
         Box::new(move |cc| {
             let mut style = (*cc.egui_ctx.style()).clone();
@@ -178,6 +180,12 @@ fn main() -> eframe::Result<()> {
             }
             if open_options {
                 view.open_options();
+            }
+            if open_help {
+                view.open_help();
+            }
+            if open_about {
+                view.open_about();
             }
             if open_trig {
                 view.open_trig();

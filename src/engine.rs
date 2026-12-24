@@ -511,11 +511,11 @@ pub fn factory_bank(i: usize) -> (Vec<Pattern>, Vec<Kit>) {
     padded(bank_patterns(f), kits)
 }
 
-/// LINUX-808's own banks, written from scratch for it (in every build, public ones too).
+/// LINUX-8080's own banks, written from scratch for it (in every build, public ones too).
 /// Made by tools/make_*.py.
 pub const OWN_BANKS: &[(&str, &str)] = &[("LA Electro", include_str!("own_banks/la_electro.json"))];
 
-/// One of LINUX-808's own banks, filled up to the memory size with empty slots.
+/// One of LINUX-8080's own banks, filled up to the memory size with empty slots.
 pub fn own_bank(i: usize) -> (Vec<Pattern>, Vec<Kit>) {
     let f: PresetFile = serde_json::from_str(OWN_BANKS[i.min(OWN_BANKS.len() - 1)].1).expect("built-in bank file");
     let kits = f.kits.clone();
@@ -580,7 +580,7 @@ pub fn preset_kits() -> Vec<Kit> {
     kits
 }
 
-/// LINUX-808's own 8 kits.
+/// LINUX-8080's own 8 kits.
 fn own_kits() -> Vec<Kit> {
     let mut kits: Vec<Kit> = (0..8).map(|i| Kit { name: format!("Kit {:02}", i + 1), ..Kit::default() }).collect();
     kits[0].name = "Classic Kit".into();
@@ -694,7 +694,7 @@ impl Song {
     }
 
     /// Load one of the original's banks (see [`FACTORY_BANKS`]).
-    /// Load one of LINUX-808's own banks (see [`OWN_BANKS`]).
+    /// Load one of LINUX-8080's own banks (see [`OWN_BANKS`]).
     pub fn load_own_bank(&mut self, i: usize) {
         let (pats, kits) = own_bank(i);
         self.set_bank(pats, kits, OWN_BANKS[i.min(OWN_BANKS.len() - 1)].0);
@@ -1096,7 +1096,7 @@ impl Engine {
         self.lights[idx] = 1.0;
     }
 
-    /// The DAW's tempo while "Position Lock to DAW" is on, otherwise LINUX-808's own TEMPO.
+    /// The DAW's tempo while "Position Lock to DAW" is on, otherwise LINUX-8080's own TEMPO.
     fn tempo(&self) -> f64 {
         let t = if self.song.daw_lock { self.host_tempo.unwrap_or(self.song.tempo) } else { self.song.tempo };
         t.clamp(TEMPO_MIN, TEMPO_MAX) as f64
@@ -1625,7 +1625,7 @@ mod tests {
         assert_eq!(e.tempo(), 100.0);
     }
 
-    /// LINUX-808's own LA Electro bank loads in every build, brings its tempo and plays.
+    /// LINUX-8080's own LA Electro bank loads in every build, brings its tempo and plays.
     #[test]
     fn own_bank_loads_and_plays() {
         let mut s = Song::default();

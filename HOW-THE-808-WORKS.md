@@ -2,7 +2,7 @@
 
 A short explanation of the original machine, written for this project. The figures come from Roland's
 [service notes](https://manuals.fdiskc.com/flat/Roland%20TR-808%20Service%20Manual.pdf) (1981), which are linked and not
-copied here: the drawings and text are Roland's. Page numbers refer to that document. How LINUX-808 does each part is in
+copied here: the drawings and text are Roland's. Page numbers refer to that document. How LINUX-8080 does each part is in
 [MECHANICS.md](MECHANICS.md).
 
 ## From step to sound

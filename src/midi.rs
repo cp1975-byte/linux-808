@@ -1,5 +1,5 @@
 //! MIDI input for the stand-alone app (the original stand-alone's "MIDI Input" setting).
-//! Uses the ALSA sequencer, loaded when the program starts (no build-time dependency). LINUX-808
+//! Uses the ALSA sequencer, loaded when the program starts (no build-time dependency). LINUX-8080
 //! appears as a MIDI client with one input port and connects itself to the chosen device (or to
 //! every device); devices plugged in later are picked up within two seconds.
 
@@ -68,7 +68,7 @@ impl Alsa {
             if seq_open(&mut seq, default.as_ptr(), OPEN_INPUT, NONBLOCK) < 0 || seq.is_null() {
                 return None;
             }
-            let name = CString::new("LINUX-808").unwrap();
+            let name = CString::new("LINUX-8080").unwrap();
             set_name(seq, name.as_ptr());
             let pname = CString::new("MIDI In").unwrap();
             let port = simple_port(seq, pname.as_ptr(), CAP_WRITE | CAP_SUBS_WRITE, TYPE_MIDI_GENERIC | TYPE_APPLICATION);

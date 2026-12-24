@@ -1,25 +1,36 @@
-# LINUX-808
+# LINUX-8080
 
 A Linux rhythm-composer plug-in (VST3 + CLAP) and stand-alone app modelled on the classic 808 drum machine:
 11 analog-style voices, a 16/32-step sequencer with variations A–H, AB mode, flam and sub-steps, shuffle,
 accent, accent trigger (as a click or a MIDI note), per-instrument outputs, MIDI learn, MIDI/WAV export and loadable pattern/kit banks —
-including "LA Electro", a bank of 1980s-style electro-funk grooves and kits made for LINUX-808.
+including "LA Electro", a bank of 1980s-style electro-funk grooves and kits made for LINUX-8080.
 
-LINUX-808 is independent software. Its sounds are modelled on measurements of TR-808 hardware and on published
+LINUX-8080 is independent software. Its sounds are modelled on measurements of TR-808 hardware and on published
 service information. It includes no Roland samples or presets.
 
 Not affiliated with, authorised or endorsed by Roland. Roland and TR-808 are trademarks of Roland Corporation, used
 here only to describe what the software is modelled on.
 
-![LINUX-808](docs/screenshot.png)
+![LINUX-8080](docs/screenshot.png)
 
 <details><summary>Edit window</summary>
 
-![LINUX-808 edit window](docs/screenshot-edit.png)
+![LINUX-8080 edit window](docs/screenshot-edit.png)
 
 </details>
 
 ## What's new
+
+### 0.10.6
+
+- **New name: LINUX-8080** (it was LINUX-808). The plug-in IDs are unchanged, so projects saved with the old
+  name open with this one. Installing the new version replaces the old one: the packages take over from
+  `linux808`, and *Install plug-in for my DAW* removes the old copies, so your DAW doesn't list it twice. The
+  folder with your banks and exports moves from `~/LINUX-808` to `~/LINUX-8080` the first time the program starts.
+- **Clearer pop-up windows.** Option, Memory Select, Help, About, Sub Output and Accent Trigger now open in the
+  middle with the panel dimmed behind them. Each has a proper header and close button, and Esc or a click
+  outside closes it. Option is grouped into sections (Sound, Outputs, Panel, Patterns to your DAW, In your DAW /
+  Stand-alone) with lined-up rows, and Help is a table.
 
 ### 0.10.5
 
@@ -95,7 +106,7 @@ the CLAP plug-in in `/usr/lib/clap` and the stand-alone app in the menu. Then re
 | Ubuntu, Debian, Mint, Pop!_OS | `linux808_*_amd64.deb` | `sudo apt install ./linux808_*_amd64.deb` |
 | Fedora, openSUSE, RHEL | `linux808-*.x86_64.rpm` | `sudo dnf install ./linux808-*.x86_64.rpm` |
 | Arch, Manjaro, EndeavourOS | `linux808-*-x86_64.pkg.tar.zst` | `sudo pacman -U linux808-*-x86_64.pkg.tar.zst` |
-| Any other | `LINUX-808-*-linux-x86_64.tar.gz` | unpack, then `./install.sh` (just you) or `sudo ./install.sh` (everyone) |
+| Any other | `LINUX-8080-*-linux-x86_64.tar.gz` | unpack, then `./install.sh` (just you) or `sudo ./install.sh` (everyone) |
 
 Needs a 64-bit (x86_64) system with glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40, or later).
 
@@ -111,8 +122,8 @@ Needs Rust (stable). From this folder:
 
 The bundles land in `dist/`:
 
-- `LINUX-808.vst3` → copy to `~/.vst3/`
-- `LINUX-808.clap` → copy to `~/.clap/`
+- `LINUX-8080.vst3` → copy to `~/.vst3/`
+- `LINUX-8080.clap` → copy to `~/.clap/`
 - `linux808` → stand-alone app
 
 `./package.sh` makes the .deb, .rpm, Arch and .tar.gz packages in `dist/packages/`.
@@ -126,7 +137,7 @@ The bundles land in `dist/`:
 
 Copyright (C) 2026 cp1975-byte
 
-LINUX-808 is free software: you can use, study, change and share it under the terms of the
+LINUX-8080 is free software: you can use, study, change and share it under the terms of the
 [GNU General Public License](LICENSE), version 3 or (at your option) any later version. It comes with no warranty.
 If you distribute it, changed or not, pass on the source code under the same license.
 
