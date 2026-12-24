@@ -21,6 +21,20 @@ here only to describe what the software is modelled on.
 
 ## What's new
 
+### 0.10.4
+
+- **Circuit Simulation.** A new choice in the Option menu, *Sound Engine*. With *Circuit Simulation* on, every
+  voice is computed from the service-manual schematic, part by part: trigger pulse shapers, bridged-T networks
+  and their op-amps (with the toms' germanium diodes), swing-type VCAs, envelope capacitors, filters and the
+  knobs' pots. Accent is the height of the trigger pulse, as on the machine. Measured against the voices tuned
+  to the hardware recordings, the pitches and lengths come out close (for example the snare at 169 Hz against
+  171 Hz, the toms within 1–3 %, the open hat 334 ms against 361 ms). A few stages could not be traced on the
+  scan; there the timing measured on the recordings is used (the clap's sawtooth, the cowbell's envelope, the
+  rim shot and claves gates). *Tuned to Hardware* (the default) is unchanged.
+- **GAIN works like Roland's plug-in.** It was measured on the original. Turning it down cuts 0.625 dB a step
+  (−40 dB at −64, silent at the bottom). Turning it up drives the sound into saturation (0.3 dB a step), so the top
+  of the range distorts hard. The sounds at GAIN 0 are unchanged.
+
 ### 0.10.3
 
 - **New pattern, "Nile Electro"** (127 BPM), number 17 in the LA Electro bank, with a kit made for it, "Nile Trigger".

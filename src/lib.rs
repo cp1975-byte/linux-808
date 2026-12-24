@@ -1,6 +1,7 @@
 //! LINUX-808 as a VST3 / CLAP instrument plug-in.
 
 pub mod bankfile;
+pub mod circuit;
 pub mod engine;
 pub mod export;
 pub mod synth;

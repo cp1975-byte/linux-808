@@ -105,6 +105,30 @@ fn main() -> eframe::Result<()> {
     let compact = args.iter().any(|a| a == "--compact");
     let screenshot = args.iter().position(|a| a == "--screenshot").and_then(|i| args.get(i + 1)).map(PathBuf::from);
 
+    // --render-hits <wav>: one hit of each instrument (BD SD LT MT HT RS CP CB CY OH CH), 2 s apart
+    // from 1 s, MIDI velocity 100, 48 kHz, default kit; no window. Used to compare with recordings.
+    // With --circuit, through the component-level circuit engine.
+    if let Some(path) = args.iter().position(|a| a == "--render-hits").and_then(|i| args.get(i + 1)) {
+        let sr = 48_000usize;
+        let mut song = Song::default();
+        song.daw_lock = false;
+        song.options.circuit = args.iter().any(|a| a == "--circuit");
+        let mut e = Engine::new(song, sr as f32);
+        let notes = [36u8, 38, 43, 47, 50, 37, 39, 56, 49, 46, 42];
+        let total = sr * (2 + 2 * notes.len());
+        let (mut l, mut r) = (vec![0.0f32; total], vec![0.0f32; total]);
+        let mut pos = 0;
+        for (i, &n) in notes.iter().enumerate() {
+            let at = sr * (1 + 2 * i);
+            e.render_stereo(&mut l[pos..at], &mut r[pos..at]);
+            linux808::midi_note_on(&mut e, n, 100.0 / 127.0);
+            pos = at;
+        }
+        e.render_stereo(&mut l[pos..], &mut r[pos..]);
+        std::fs::write(path, linux808::export::wav_bytes(&l, &r, sr as u32)).expect("write the WAV");
+        return Ok(());
+    }
+
     // A check run always starts from the built-in patterns and never touches saved work.
     let mut song = if screenshot.is_some() { Song::default() } else { load_song().unwrap_or_default() };
     song.daw_lock = false;

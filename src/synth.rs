@@ -426,6 +426,10 @@ pub const VOLT: f32 = 0.25;
 /// so that the output matches the Vpp table.
 pub const RAW_PEAK: [f32; 16] = [0.954, 1.386, 1.0, 0.903, 0.877, 1.197, 0.313, 0.67, 0.421, 0.122, 0.139, 0.948, 0.94, 0.976, 0.992, 0.836];
 
+/// Peak of each voice's circuit at default knobs without accent (volts; printed by the test
+/// `circuit_peaks`), so that the circuits are as loud as the manual's Vpp table. Same order as VPP_NORMAL.
+pub const CIRCUIT_PEAK: [f32; 16] = [3.704, 1.722, 2.364, 2.444, 2.511, 2.899, 0.969, 2.185, 2.064, 0.946, 0.545, 0.601, 0.599, 0.919, 5.855, 0.41];
+
 /// Trigger pulse: about 1 ms, the same for every voice.
 const PULSE: f32 = 0.001;
 
@@ -475,6 +479,9 @@ pub struct Voice {
     ph2: f32,
     /// Output scale for this hit: level, accent and the service-manual voltage of the voice.
     amp: f32,
+    /// Use the component-level circuit (`circuit.rs`) where there is one, set by the engine.
+    pub circuit: bool,
+    cv: crate::circuit::Circuit,
 }
 
 impl Voice {
@@ -513,12 +520,15 @@ impl Voice {
             ph: 0.0,
             ph2: 0.0,
             amp: 0.0,
+            circuit: false,
+            cv: crate::circuit::Circuit::new(inst, seed, sr),
         }
     }
 
     pub fn set_sample_rate(&mut self, sr: f32) {
         self.sr = sr;
         self.active = false;
+        self.cv = crate::circuit::Circuit::new(self.inst, self.noise.0, sr);
     }
 
     /// When the voice runs at a lower rate than the output (low-CPU mode), white noise packs the same
@@ -566,6 +576,15 @@ impl Voice {
         for h in self.heads.iter_mut() {
             h.c *= keep;
             h.s *= keep;
+        }
+        if self.circuit {
+            // The circuit makes its own accent from the height of the trigger pulse (4 V without
+            // accent, up to 14 V, service manual p.4), so only LEVEL and velocity scale it.
+            self.cv.set(&p, alt, self.drift);
+            self.cv.trigger(4.0 + 10.0 * accent.clamp(0.0, 1.0), PULSE);
+            self.amp = self.gain * VPP_NORMAL[k] * 0.5 * VOLT / CIRCUIT_PEAK[k];
+            self.gap = if ringing { f32::NAN } else { 0.0 };
+            return;
         }
         match self.inst {
             Inst::Bd => {
@@ -627,7 +646,8 @@ impl Voice {
 
     /// Closing the hi-hat cuts the open hi-hat short.
     pub fn choke(&mut self) {
-        if self.active {
+        self.cv.choke();
+        if self.active && !self.circuit {
             self.choke = self.choke.min(0.999);
         }
     }
@@ -656,7 +676,9 @@ impl Voice {
         // The resonators get a single unit impulse, so they ring with amplitude ~1.
         let imp = if t == 0.0 { 1.0 } else { 0.0 };
         let d = self.drift;
-        let (out, done) = match self.inst {
+        let (out, done) = if self.circuit {
+            (self.cv.tick(bus.metal), t > 0.05 && self.cv.is_quiet())
+        } else { match self.inst {
             Inst::Bd => {
                 // Bridged-T. While the trigger pulse is on (6 ms) it rings about three times higher.
                 // Then the pitch falls from 63 Hz to 50 Hz as the ring gets quieter; the
@@ -821,7 +843,7 @@ impl Voice {
                 // An accented hat is brighter in its first milliseconds.
                 (s * rise * e * (1.0 + (self.drive.sqrt() - 1.0) * env(t, 0.008)) * self.drive, t > end)
             }
-        };
+        } };
         if self.choke < 1.0 {
             // ~50 ms fade when the closed hat cuts the open hat
             self.choke *= (-1.0 / (0.007 * sr)).exp();
@@ -873,6 +895,56 @@ mod tests {
             println!("{k:2} {inst:?} alt={alt} raw {raw:.3} out {peak:.3} want {want:.3}");
         }
         println!("RAW_PEAK = {:?}", raws.iter().map(|r| (r * 1000.0).round() / 1000.0).collect::<Vec<_>>());
+    }
+
+    /// Prints each circuit's raw peak (used for CIRCUIT_PEAK) and compares pitch and length with the
+    /// tuned voices; every circuit must make a sound, stop, and stay finite.
+    #[test]
+    fn circuit_peaks() {
+        let sr = 48_000.0;
+        let mut raws = vec![];
+        for k in 0..16 {
+            let (inst, alt) = if k < 11 { (INSTRUMENTS[k], false) } else { ([Inst::Lt, Inst::Mt, Inst::Ht, Inst::Rs, Inst::Cp][k - 11], true) };
+            let p = VoiceParams { level: 1.0, ..VoiceParams::default() };
+            let run = |circuit: bool| {
+                let mut v = Voice::new(inst, 12345, sr);
+                v.circuit = circuit;
+                v.trigger(p, alt, 1.0, 0.0);
+                let x: Vec<f32> = (0..(sr as usize * 3)).map(|_| v.next()).collect();
+                (x, v.is_active())
+            };
+            let (c, still) = run(true);
+            let (t, _) = run(false);
+            assert!(c.iter().all(|v| v.is_finite()), "{inst:?} alt={alt}: not finite");
+            let peak = c.iter().fold(0f32, |a, v| a.max(v.abs()));
+            assert!(peak > 1e-4, "{inst:?} alt={alt}: silent");
+            let raw = peak / (VPP_NORMAL[k] * 0.5 * VOLT) * CIRCUIT_PEAK[k];
+            raws.push(raw);
+            println!(
+                "{k:2} {inst:?} alt={alt}: raw {raw:.3}  pitch {:.0} / {:.0} Hz  length {:.0} / {:.0} ms  (circuit / tuned){}",
+                freq(&c), freq(&t), decay_ms(&c), decay_ms(&t), if still { "  STILL ON" } else { "" }
+            );
+            assert!(!still || matches!(inst, Inst::Cy), "{inst:?} alt={alt}: never stopped");
+        }
+        println!("CIRCUIT_PEAK = {:?}", raws.iter().map(|r| (r * 1000.0).round() / 1000.0).collect::<Vec<_>>());
+    }
+
+    /// Snare: the heads' pitch with SNAPPY at 0, and how much SNAPPY adds, circuit against tuned.
+    #[test]
+    fn circuit_snare_balance() {
+        let sr = 48_000.0;
+        let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+        for circuit in [false, true] {
+            let hit = |snappy: f32| {
+                let mut v = Voice::new(Inst::Sd, 5, sr);
+                v.circuit = circuit;
+                v.trigger(VoiceParams { snappy, ..VoiceParams::default() }, false, 1.0, 0.0);
+                (0..(sr as usize)).map(|_| v.next()).collect::<Vec<f32>>()
+            };
+            let (dry, wet) = (hit(0.0), hit(0.5));
+            let w = (0.08 * sr) as usize;
+            println!("circuit={circuit}: heads pitch {:.0} Hz, rms 0-80 ms {:.4} → {:.4} with SNAPPY 5", freq(&dry), rms(&dry[..w]), rms(&wet[..w]));
+        }
     }
 
     /// Render one hit with default knobs.

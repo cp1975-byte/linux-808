@@ -20,9 +20,38 @@ pub const DEMO_START: usize = if cfg!(feature = "original-banks") { 32 } else { 
 pub const TEMPO_MIN: f32 = 30.0;
 pub const TEMPO_MAX: f32 = 300.0;
 
-/// GAIN above the centre: largest drive (dB) and the level the drive saturates towards.
-pub const DRIVE_MAX_DB: f32 = 18.0;
-pub const DRIVE_CEIL: f32 = 1.5;
+/// GAIN (PANEL view), measured on Roland's plug-in (COMPARISON-ROLAND-PLUGIN.md). The knob has
+/// steps −128…127. Each step below the centre cuts 0.625 dB (−40 dB at −64; −128 is silent). Each
+/// step above it adds 0.3 dB of drive into a saturator, so the top of the range distorts hard.
+pub const GAIN_CUT_DB_PER_STEP: f32 = 0.625;
+pub const GAIN_DRIVE_DB_PER_STEP: f32 = 0.3;
+/// Level each instrument saturates towards (voice units). In Roland's plug-in the quiet voices all
+/// flatten about 3.5 dB above the bass drum's normal peak; louder voices keep 3.5 dB above their own.
+/// Order: BD SD LT MT HT RS CP CB CY OH CH.
+pub const DRIVE_CEIL: [f32; INSTS] = [0.47, 0.47, 0.47, 0.47, 0.47, 0.47, 1.07, 0.51, 0.81, 0.64, 0.73];
+
+/// GAIN knob (0..1) → its step, −128…127.
+pub fn gain_step(g: f32) -> f32 {
+    (g.clamp(0.0, 1.0) * 255.0).round() - 128.0
+}
+
+/// GAIN below the centre: the level factor (1 at and above the centre, 0 at −128).
+pub fn gain_cut(g: f32) -> f32 {
+    let st = gain_step(g);
+    if st <= -128.0 {
+        0.0
+    } else if st < 0.0 {
+        10f32.powf(GAIN_CUT_DB_PER_STEP * st / 20.0)
+    } else {
+        1.0
+    }
+}
+
+/// GAIN above the centre: the drive factor into the saturator (1 = none).
+pub fn gain_drive(g: f32) -> f32 {
+    let st = gain_step(g);
+    if st > 0.0 { 10f32.powf(GAIN_DRIVE_DB_PER_STEP * st / 20.0) } else { 1.0 }
+}
 
 /// Level of a weak beat compared with a normal step.
 pub const WEAK_LEVEL: f32 = 0.5;
@@ -236,6 +265,10 @@ pub struct Options {
     /// Which machine: each number has its own set of component errors.
     #[serde(default)]
     pub unit: u32,
+    /// Sound engine: false = tuned to recordings of the hardware, true = component-level circuit
+    /// simulation of every voice (`circuit.rs`).
+    #[serde(default)]
+    pub circuit: bool,
 }
 
 /// The stand-alone app's sample rates (the original's Sample Rate menu has four).
@@ -1045,6 +1078,7 @@ impl Engine {
         let alt = self.alt_for(idx);
         let (age, unit) = (self.song.options.age.clamp(0.0, 1.0), self.song.options.unit);
         let v = &mut self.voices[idx];
+        v.circuit = self.song.options.circuit;
         v.pitch = 1.0;
         v.jitter = 1.0;
         if age > 0.0 {
@@ -1191,19 +1225,15 @@ impl Engine {
         // Pan/gain per instrument for this block.
         let mut gl = [0.0f32; INSTS];
         let mut gr = [0.0f32; INSTS];
-        // GAIN: below the centre it turns the instrument down; above it drives the instrument
-        // into a soft clipper, up to +18 dB of drive, so the top of the range distorts (as the
-        // original's "Drive" preset kits show: GAIN raised, LEVEL lowered to make up).
+        // GAIN: below the centre it turns the instrument down (0.625 dB a step); above it drives
+        // the instrument into a saturator (0.3 dB a step), as measured on Roland's plug-in.
         let mut drive = [1.0f32; INSTS];
         for (i, d) in drive.iter_mut().enumerate() {
-            let g = self.song.kit.params[i].gain;
-            if g > 0.5 {
-                *d = 10f32.powf(DRIVE_MAX_DB * (g - 0.5) * 2.0 / 20.0);
-            }
+            *d = gain_drive(self.song.kit.params[i].gain);
         }
         for i in 0..INSTS {
             let p = self.song.kit.params[i];
-            let g = (p.gain * 2.0).min(1.0);
+            let g = gain_cut(p.gain);
             let a = p.pan.clamp(0.0, 1.0) * std::f32::consts::FRAC_PI_2;
             gl[i] = g * a.cos() * std::f32::consts::SQRT_2;
             gr[i] = g * a.sin() * std::f32::consts::SQRT_2;
@@ -1314,7 +1344,12 @@ impl Engine {
                         h.1
                     }
                 };
-                let s = if drive[idx] > 1.0 { DRIVE_CEIL * (s * drive[idx] / DRIVE_CEIL).tanh() } else { s };
+                let s = if drive[idx] > 1.0 {
+                    let c = DRIVE_CEIL[idx];
+                    c * (s * drive[idx] / c).tanh()
+                } else {
+                    s
+                };
                 if use_subs {
                     let (sl, sr_) = &mut subs[SUB_OF[idx]];
                     if routed[idx] {
@@ -1722,6 +1757,35 @@ mod tests {
     }
 
     /// GAIN at the top drives the sound into distortion: the waveform's shape changes, not just its size.
+    #[test]
+    fn gain_matches_the_measured_curve() {
+        // peak change against GAIN 0 measured on Roland's plug-in (CH, the least squashed)
+        let peak_at = |i: usize, step: f32| -> f32 {
+            let mut song = Song::default();
+            song.kit = Kit::default();
+            song.kit.params[i].gain = (step + 128.0) / 255.0;
+            song.volume = 0.2;
+            let mut e = Engine::new(song, 48_000.0);
+            e.hit(i, 1.0);
+            let (mut l, mut r) = (vec![0.0f32; 24_000], vec![0.0f32; 24_000]);
+            e.render_stereo(&mut l, &mut r);
+            l.iter().chain(r.iter()).fold(0.0f32, |m, s| m.max(s.abs()))
+        };
+        let db = |a: f32, b: f32| 20.0 * (a / b).log10();
+        for i in 0..INSTS {
+            let mid = peak_at(i, 0.0);
+            for (step, want) in [(-16.0, -10.0), (-32.0, -20.0), (-64.0, -40.0), (-96.0, -60.0)] {
+                let got = db(peak_at(i, step), mid);
+                assert!((got - want).abs() < 0.6, "{:?} GAIN {step}: {got:.1} dB, measured {want}", INSTRUMENTS[i]);
+            }
+            assert_eq!(peak_at(i, -128.0), 0.0, "{:?}: GAIN -128 is silent", INSTRUMENTS[i]);
+            let top = db(peak_at(i, 127.0), mid);
+            println!("{:?}: GAIN +127 {top:+.1} dB peak", INSTRUMENTS[i]);
+            assert!(top > 1.0, "{:?}: GAIN +127 must be louder", INSTRUMENTS[i]);
+        }
+        assert!((gain_drive(1.0) - 10f32.powf(0.3 * 127.0 / 20.0)).abs() < 1e-3);
+    }
+
     #[test]
     fn gain_maximum_distorts() {
         let wave = |g: f32| -> Vec<f32> {

@@ -241,11 +241,13 @@ Vpp row, and the decay times and frequencies land within 10 % and 3 % of the tab
 
 ## GAIN drive
 
-- The "Drive" preset kits raise every GAIN (BOOST 158–247 instead of 128) and lower LEVEL by about
-  half, and the person reports the original distorts at maximum GAIN: so GAIN above the centre
-  drives each instrument into a soft clipper (up to +18 dB of drive, ceiling 1.5). Measured from
-  centre to maximum: +8 to +15 dB and a clearly changed waveform; below the centre GAIN only turns
-  the sound down. The exact curve of the original is not known (it cannot be run here).
+- Measured on Roland's plug-in (Wine + yabridge + REAPER, COMPARISON-ROLAND-PLUGIN.md). Below the
+  centre each step cuts 0.625 dB, the same for every instrument: −10 dB at −16, −40 dB at −64, silent
+  at −128. Above it each step adds about 0.3 dB of drive into a hard saturator; BD is nearly square
+  from +64. LINUX-808 follows this curve (gain_cut / gain_drive). Each instrument saturates towards
+  DRIVE_CEIL: the quiet voices go to about 3.5 dB above the bass drum's normal peak, as in Roland's;
+  the louder ones go to 3.5 dB above their own.
+- The "Drive" preset kits (GAIN raised to 158–247, LEVEL about halved) fit this.
 - PLAY strip in the edit window: A–H and pattern ◀ ▶ choose what plays while editing.
 
 ## The original's artist / style banks
@@ -306,3 +308,74 @@ Every panel and control of the original was listed and checked against LINUX-808
   earlier trigger settings back.
   Nothing in it comes from the original's banks. It ships in every build, including the public
   packages, under BANK → Load… → "LINUX-808's own banks" (and BANK ◀ ▶).
+
+## Circuit simulation (Option menu → Sound Engine)
+
+`src/circuit.rs` solves a voice's circuit instead of reproducing its measured sound. The parts are from
+the service manual p.9. It uses nodal analysis, trapezoidal capacitors and a Newton step for the
+transistor, and runs at 4 × 48 kHz inside. Every voice has a circuit model: the bass drum is in
+`circuit.rs`, the others in `circuit/voices.rs`.
+
+Bass drum, part by part:
+
+- **Trigger.** Q39/Q40 pass the accent bus: 4 V without accent, up to 14 V at full ACCENT (p.4), for 1 ms.
+- **Pulse shaper.** C40 15 nF ∥ R163 100 k, then R162 4.7 k to ground. D53 clamps the negative edge. The
+  result is a 67 µs spike into IC12 pin 3.
+- **Bridged-T.** C41 = C42 = 15 nF from pin 2 to the output, with R167 1 M across them. From their middle,
+  R166 6.8 k + R165 47 k go to ground, and Q43 sits across R165. The resonance is
+  f = √(G/R167) / (2π C), where G is the conductance from the middle to ground. That gives 49.4 Hz with
+  Q43 off, and about 130 Hz while Q43 is on.
+- **Retrigger.** During the pulse, Q41 empties C38 0.1 µF. Q42 stays off until R156 1 M refills C38, about
+  3.5 ms later, so Q43 is on (high pitch) for the first ~4.5 ms. Q42's falling edge goes through C39 33 nF,
+  D52 and R161 1 M into the T. With Q43 off, its base–collector junction conducts on large negative swings
+  (inverse gain 2, estimated). This is the small downward pitch glide.
+- **DECAY.** IC12 pins 5–7 is an inverting buffer, gain −(R169 ∥ VR6)/R164 (VR6 500 k B). It feeds the T
+  through R170 470 k. The damping is (2 − g·R167/R170) / (2·C·R167): 15 ms at DECAY 0 and about 380 ms at
+  10. Recordings give 12–430 ms.
+- **TONE.** R171 220 Ω + VR5 (10 k ∥ R172 10 k) into C45 0.1 µF: a low-pass from about 300 Hz to 7 kHz.
+  The pot taper is estimated (reverse log).
+- **Output.** C47 0.47 µF into LEVEL VR4. VR4's value is not printed, so 50 k is assumed. The op-amp clips
+  at ±13.5 V.
+
+Measured (`bass_drum_circuit_rings_like_the_machine`, `--render-hits --circuit`):
+
+| | Circuit | Tuned to recordings |
+|---|---|---|
+| Peak, default kit | −14.4 dBFS | −14.4 dBFS |
+| Pitch 10–60 ms | 53.3 Hz | 56.5 Hz |
+| Pitch 200–500 ms | 49.4 Hz | 50.0 Hz |
+| Decay (1/e), DECAY 5 | 130 ms | 170 ms |
+| Accent peak / normal | 3.4× | 2.9× (manual 10 / 3.5 Vpp) |
+
+### The other voices (`circuit/voices.rs`)
+
+The service manual's "portion changed" note on p.9 gives later snare values: C58 56 nF, C61 15 nF,
+R191 10 k and R200 0. With them, the formulas in Fig. 11 give 173 Hz / 30 ms and 336 Hz / 9.4 ms.
+The recordings measured 172 Hz / 28.4 ms and 339.6 Hz / 9.0 ms.
+
+| Voice | Parts used | Not traced (measured or estimated) |
+|---|---|---|
+| Snare | C57 ∥ R189, R190 shaper; IC14 networks; VR8 TONE pot with its load; VR9/R199 → Q47 → C51, R184, C52, R185 → Q48 snappy VCA; C66/R201/C67/R202 high-pass; C69/R205 | noise level at Q48 |
+| Toms / congas | C73/R226/R225 (+R224 conga) shapers with D56; C76, C78, C77 (and the MT/HT equivalents) switched by SW8–10; R231 + 1S188FM diodes + 500 Ω TUNING; the 820 k feedback buffer; C72/R219/R218 noise envelope; C74/R222/C75 noise filter; C81 coupling | pink-noise level and its filter; the diodes' Is / n |
+| Rim shot / claves | IC21 (4.7 nF, 1 M, 5.6 k) and IC20 (2.2 nF, 820 k, 1 k, +C118) networks with their shapers; R318/R320/R317 mix into Q62 (swing VCA, C120, R321); C125 → R326 | gate lengths (10.3 ms, 31 ms); weight of the R313 claves feedback (0.78) |
+| Clap / maracas | IC21 MFB band-pass (15 k, 10 k, 4.7 nF ×2, 100 k → 1.38 kHz, Q 2); BA662 OTA with R372/R382 and R383; C150/R378; maracas Q68 high-pass (1 nF ×2, 3.3 k, 68 k → 10.6 kHz) and the C135/R345 → Q67 → C134/R341 envelope | the clap's sawtooth and reverb envelope timing |
+| Cowbell | two HD14584 Schmitt oscillators (C6 22 nF, C5 18 nF, trimmed to 1.85 / 1.25 ms); R62/R63 dividers into C32/C33 and Q15/Q14 swing VCAs (R30/R32 470 k); IC2 centre from R24, R25, C28, C29 (862 Hz); C75 into VR5 | IC2's Q (1.9); the envelope shape |
+| Cymbal | IC3 low (3.45 kHz) and high (7.10 kHz) bridged-T bands; Q16/Q17/Q18 swing VCAs; C38/R94 strike, C41 with VR2 + R93 ring; IC5 Sallen-Key high-passes (gain 2.77 and 2); VR4 TONE; Q25 path | the ~1 M load on C41; Q17's faster fall |
+| Hi-hats | IC3 high band; Q27/Q30 swing VCAs (C67/C71, 2 M bias, R144/R142, 1.5 nF); C62 with VR3 + R134 ∥ R139 (OH); Sallen-Key high-passes (1.5 nF / 1 nF, 2.7 k, 68 k → 7.8 / 11.7 kHz); C80/R160 and C74/R162 | CH discharge path (R141 + R142) |
+
+All voices share these estimates: the six metal oscillators keep their measured frequencies, the swing
+VCAs' transistor (β 150, base 1 kΩ) and the output mixers (470 k ∥ LEVEL pot ∥ their capacitor).
+
+Measured (`circuit_peaks`, default knobs; circuit / tuned to the recordings):
+
+| | Pitch (Hz) | Length to 1/10 (ms) |
+|---|---|---|
+| BD | 50 / 51 | 300 / 350 |
+| SD (SNAPPY 0) | 169 / 171 | 60 / 61 |
+| LT MT HT | 87 / 89, 135 / 136, 182 / 188 | 206 / 196, 133 / 132, 109 / 101 |
+| LC MC HC | 193 / 201, 277 / 282, 406 / 413 | 212 / 179, 102 / 91, 103 / 79 |
+| RS / CL | 1846 / 1735, 2532 / 2423 | 11 / 10, 23 / 23 |
+| CP / MA | — | 79 / 81, 26 / 25 |
+| CB | 806 / 797 | 115 / 84 |
+| CY | — | 868 / 722 (manual: 800) |
+| OH / CH | — | 334 / 361, 43 / 45 (manual: 50) |

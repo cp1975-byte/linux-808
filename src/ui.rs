@@ -1536,6 +1536,13 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
                 });
             });
             ui.horizontal(|ui| {
+                ui.label("Sound Engine");
+                ui.radio_value(&mut song.options.circuit, false, "Tuned to Hardware")
+                    .on_hover_text("Every voice matched to recordings of a real TR-808");
+                ui.radio_value(&mut song.options.circuit, true, "Circuit Simulation")
+                    .on_hover_text("Every voice is computed part by part from the service-manual schematic: each resistor, capacitor, diode, transistor and op-amp");
+            });
+            ui.horizontal(|ui| {
                 ui.label("Age");
                 ui.add(egui::Slider::new(&mut song.options.age, 0.0..=1.0).show_value(false))
                     .on_hover_text("Worn parts: tuning and decay off by a little, slow drift, a supply that dips on loud hits. Fully left = as built");
