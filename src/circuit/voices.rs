@@ -390,30 +390,41 @@ impl Schmitt {
     }
 }
 
-/// White noise from the noise transistor, about 1 V peak at the filters (level estimated).
+/// The noise generator (main board, reference scans TR808_4): the junction noise of Q35 (2SC828)
+/// amplified by IC24 a, trimmed with TM4 to 130 mV r.m.s. ("W.N."). From the 6th lot, C202 22 pF
+/// across R130 1 M takes the top off above 7.2 kHz. IC24 b makes the "P.N." for the toms: a unity
+/// Sallen-Key low-pass, R133 = R132 22 k, C32 39 nF, C33 18 nF (273 Hz, Q 0.74).
 #[derive(Clone, Debug)]
-struct Rng(u32);
-impl Rng {
-    fn white(&mut self) -> f64 {
-        let mut x = self.0;
+struct NoiseGen {
+    x: u32,
+    scale: f64,
+    top: Lin,
+    pink: Lin,
+}
+
+impl NoiseGen {
+    fn new(seed: u32, h: f64) -> Self {
+        let fc = 1.0 / (TAU * 1e6 * 22e-12);
+        // Uniform −1..1 has an r.m.s. of 1/√3; a one-pole low-pass keeps π·fc/fs of white noise's power.
+        let scale = 0.130 * 3f64.sqrt() / (std::f64::consts::PI * fc * h).sqrt();
+        let (r, c1, c2) = (22e3, 39e-9, 18e-9);
+        Self {
+            x: seed.max(1),
+            scale,
+            top: Lin::lp(1e6, 22e-12, h),
+            pink: Lin::new([1.0, 0.0, 0.0], [1.0, c2 * 2.0 * r, r * r * c1 * c2], h),
+        }
+    }
+    /// Next sample: (W.N., P.N.) in volts.
+    fn next(&mut self) -> (f64, f64) {
+        let mut x = self.x;
         x ^= x << 13;
         x ^= x >> 17;
         x ^= x << 5;
-        self.0 = x;
-        (x as f64 / u32::MAX as f64) * 2.0 - 1.0
-    }
-}
-
-/// Pink noise ("P.N." to the toms), −3 dB/octave from white (filter network not traced; estimated).
-#[derive(Clone, Debug, Default)]
-struct Pink([f64; 3]);
-impl Pink {
-    fn next(&mut self, w: f64) -> f64 {
-        let b = &mut self.0;
-        b[0] = 0.99886 * b[0] + w * 0.0555179;
-        b[1] = 0.99332 * b[1] + w * 0.0750759;
-        b[2] = 0.96900 * b[2] + w * 0.1538520;
-        (b[0] + b[1] + b[2] + w * 0.18) * 0.25
+        self.x = x;
+        let u = (x as f64 / u32::MAX as f64) * 2.0 - 1.0;
+        let wn = self.top.tick(u * self.scale);
+        (wn, self.pink.tick(wn))
     }
 }
 
@@ -454,6 +465,9 @@ const ROFF: f64 = 10.2e3;
 // Snare drum (p.9, with the "portion changed" values: C58 56 nF, C61 15 nF, R191 10 k, R200 0)
 // ---------------------------------------------------------------------------------------------
 
+/// Q48's noise gain (V per A of collector current); see `Snare::step`.
+const SD_SNAP_GAIN: f64 = 657.0;
+
 #[derive(Clone, Debug)]
 pub struct Snare {
     k: Clock,
@@ -466,7 +480,7 @@ pub struct Snare {
     snap_c: f64,
     v51: f64,
     v52: f64,
-    rng: Rng,
+    noise: NoiseGen,
     nf: Lin,
     ncut: Lin,
     mix: Lin,
@@ -490,7 +504,7 @@ impl Snare {
             snap_c: 0.47e-6,
             v51: 0.0,
             v52: 0.0,
-            rng: Rng(seed.max(1)),
+            noise: NoiseGen::new(seed, h),
             // C66, R201 22 k, C67, R202 47 k (1.8 nF each), then C69 10 nF into R205 27 k.
             nf: Lin::ladder_hp(1.8e-9, 22e3, 1.8e-9, 47e3, h),
             ncut: Lin::hp(27e3, 10e-9, h),
@@ -533,8 +547,9 @@ impl Snare {
         let ib = (self.v52 - VBE).max(0.0) / (15e3 + BETA * 100.0);
         self.v51 -= h * i184 / self.snap_c;
         self.v52 += h * (i184 - ib) / 0.1e-6;
-        // Q48 lets the noise through in proportion to its current (gain estimated).
-        let n = self.rng.white() * BETA * ib * 300.0;
+        // Q48 lets the noise through in proportion to its current. Its gain is not on the schematic:
+        // set so that SNAPPY adds as much as on the recordings.
+        let n = self.noise.next().0 * BETA * ib * SD_SNAP_GAIN;
         let snap = self.ncut.tick(self.nf.tick(n));
         // IC13: heads through R204 100 k, snappy through R205 27 k.
         self.mix.tick(heads + snap * 100.0 / 27.0)
@@ -571,8 +586,9 @@ const TOM_PARTS: [TomParts; 3] = [
     TomParts { c_in: 2.7e-9, r_gnd: 6.8e3, r_conga: 2.2e3, c1: 27e-9, c1_tom: 8.2e-9, c2: 12e-9, c2_tom: 27e-9, c_env: 0.033e-6, c_ncut: 0.033e-6, c_nlp: 15e-9, c_out: 0.039e-6 },
     TomParts { c_in: 2.7e-9, r_gnd: 5.6e3, r_conga: 1.5e3, c1: 27e-9, c1_tom: 0.0, c2: 5.6e-9, c2_tom: 22e-9, c_env: 0.033e-6, c_ncut: 0.027e-6, c_nlp: 10e-9, c_out: 0.033e-6 },
 ];
-/// Pink noise level at Q52 (estimated).
-const TOM_NOISE: f64 = 0.35;
+/// Gain of Q52 from the P.N. to the mix, per volt of envelope (not on the schematic: set so the tail
+/// sits under the ring as on the recordings).
+const TOM_NOISE: f64 = 1.1;
 
 #[derive(Clone, Debug)]
 pub struct Tom {
@@ -583,8 +599,7 @@ pub struct Tom {
     tee: Tee,
     out_cut: Lin,
     env: f64,
-    rng: Rng,
-    pink: Pink,
+    noise: NoiseGen,
     ncut: Lin,
     nlp: Lin,
     mix: Lin,
@@ -600,8 +615,7 @@ impl Tom {
             tee: Tee::new(1e-9, 1e-9, 820e3, 1e3),
             out_cut: Lin::default(),
             env: 0.0,
-            rng: Rng(seed.max(1)),
-            pink: Pink::default(),
+            noise: NoiseGen::new(seed, k.h),
             ncut: Lin::default(),
             nlp: Lin::default(),
             mix: Lin::default(),
@@ -649,8 +663,7 @@ impl Tom {
         } else {
             // Q52: pink noise times the envelope on C72 (D55 + R219 4.7 k in, R218 2.2 M out).
             rc_env(&mut self.env, on, self.k.vt - VBE, 4.7e3, 2.2e6, q.c_env, h);
-            let w = self.rng.white();
-            let n = self.pink.next(w) * self.env * TOM_NOISE;
+            let n = self.noise.next().1 * self.env * TOM_NOISE;
             self.nlp.tick(self.ncut.tick(n))
         };
         // IC13/16: ring through R233 100 k, noise through R232 100 k.
@@ -756,7 +769,7 @@ impl RimClave {
 pub struct ClapMaracas {
     maracas: bool,
     k: Clock,
-    rng: Rng,
+    noise: NoiseGen,
     bpf: Lin,
     out_cut: Lin,
     ma_hp: Lin,
@@ -774,7 +787,7 @@ impl ClapMaracas {
         let h = k.h;
         Self {
             maracas: false,
-            rng: Rng(seed.max(1)),
+            noise: NoiseGen::new(seed, h),
             // IC21: R342 15 k in, R333 10 k, C128 = C129 4.7 nF, R334 100 k → 1.38 kHz, Q 2.
             bpf: Lin::mfb_bp(15e3, 10e3, 100e3, 4.7e-9, h),
             // C150 1 nF into R378 100 k after the VCA.
@@ -800,7 +813,7 @@ impl ClapMaracas {
         let h = self.k.h;
         let on = self.k.on();
         let t = self.k.t;
-        let w = self.rng.white();
+        let w = self.noise.next().0;
         if self.maracas {
             // C135 0.1 µF (through D67) holds Q67 on; while it is, R341 470 k fills C134 33 nF;
             // when it lets go, Q66 empties C134 through R337 10 k.

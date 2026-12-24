@@ -21,6 +21,12 @@ here only to describe what the software is modelled on.
 
 ## What's new
 
+### 0.10.5
+
+- **Circuit Simulation: the real noise generator.** The second set of schematic scans shows the noise circuit.
+  The white noise is trimmed to 130 mV r.m.s. and has its top cut above 7.2 kHz. The toms' noise is a 273 Hz
+  two-pole low-pass filter on it. The snare, toms, clap and maracas now use these values in circuit mode.
+
 ### 0.10.4
 
 - **Circuit Simulation.** A new choice in the Option menu, *Sound Engine*. With *Circuit Simulation* on, every

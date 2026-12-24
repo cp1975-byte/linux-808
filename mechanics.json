@@ -650,6 +650,24 @@
    "group": "sound",
    "value": 0.78,
    "source": "estimated"
+  },
+  {
+   "name": "white noise level",
+   "group": "sound",
+   "value": "130 mV rms, top cut above 7.2 kHz",
+   "source": "reference scan TR808_4 (TM4 W.N. LEVEL; C202 22 pF across R130 1 M)"
+  },
+  {
+   "name": "tom noise (P.N.) filter",
+   "group": "sound",
+   "value": "273 Hz low-pass, Q 0.74",
+   "source": "reference scan TR808_4 (IC24 b: R132 R133 22 k, C32 39 nF, C33 18 nF)"
+  },
+  {
+   "name": "snappy and tom noise VCA gains",
+   "group": "sound",
+   "value": "Q48 657 V/A, Q52 1.1",
+   "source": "estimated (set against the recordings' balance)"
   }
  ]
 }

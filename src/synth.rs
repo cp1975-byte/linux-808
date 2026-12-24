@@ -428,7 +428,7 @@ pub const RAW_PEAK: [f32; 16] = [0.954, 1.386, 1.0, 0.903, 0.877, 1.197, 0.313, 
 
 /// Peak of each voice's circuit at default knobs without accent (volts; printed by the test
 /// `circuit_peaks`), so that the circuits are as loud as the manual's Vpp table. Same order as VPP_NORMAL.
-pub const CIRCUIT_PEAK: [f32; 16] = [3.704, 1.722, 2.364, 2.444, 2.511, 2.899, 0.969, 2.185, 2.064, 0.946, 0.545, 0.601, 0.599, 0.919, 5.855, 0.41];
+pub const CIRCUIT_PEAK: [f32; 16] = [3.704, 1.581, 2.323, 2.434, 2.484, 2.899, 0.619, 2.185, 2.064, 0.946, 0.545, 0.601, 0.599, 0.919, 5.855, 0.139];
 
 /// Trigger pulse: about 1 ms, the same for every voice.
 const PULSE: f32 = 0.001;
@@ -944,6 +944,21 @@ mod tests {
             let (dry, wet) = (hit(0.0), hit(0.5));
             let w = (0.08 * sr) as usize;
             println!("circuit={circuit}: heads pitch {:.0} Hz, rms 0-80 ms {:.4} → {:.4} with SNAPPY 5", freq(&dry), rms(&dry[..w]), rms(&wet[..w]));
+        }
+    }
+
+    /// Tom noise tail (the "reverb" from the noise generator) against the ring, circuit and tuned.
+    #[test]
+    fn circuit_tom_noise() {
+        let sr = 48_000.0;
+        let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+        for circuit in [false, true] {
+            let mut v = Voice::new(Inst::Lt, 5, sr);
+            v.circuit = circuit;
+            v.trigger(VoiceParams::default(), false, 1.0, 0.0);
+            let x: Vec<f32> = (0..(sr as usize)).map(|_| v.next()).collect();
+            let w = |a: f32, b: f32| rms(&x[(a * sr) as usize..(b * sr) as usize]);
+            println!("circuit={circuit}: LT 0-50 ms {:.4}, 300-600 ms {:.5}, tail/ring {:.4}", w(0.0, 0.05), w(0.3, 0.6), w(0.3, 0.6) / w(0.0, 0.05));
         }
     }
 

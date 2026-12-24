@@ -379,3 +379,19 @@ Measured (`circuit_peaks`, default knobs; circuit / tuned to the recordings):
 | CB | 806 / 797 | 115 / 84 |
 | CY | — | 868 / 722 (manual: 800) |
 | OH / CH | — | 334 / 361, 43 / 45 (manual: 50) |
+
+### Noise generator (reference scans TR808_1–6, sheet 4)
+
+The second set of scans (`reference/TR808_*.TIF`) shows the same schematic sheets as the service manual. Sheet 4
+also shows the noise generator, which the manual scan was too faint to read.
+
+- **W.N.** The junction noise of Q35 (2SC828), amplified by IC24 a (R128 1 M, C31 1 µF, R131 300 k, R130 1 M,
+  R129 330 k, TM4 22 k B). It is trimmed to **130 mV r.m.s.** From the 6th lot, C202 22 pF across R130 cuts
+  the top above 7.2 kHz. That later version is used, as with the snare's "portion changed" parts.
+- **P.N.** IC24 b, a unity Sallen-Key low-pass with R133 = R132 22 k, C32 39 nF and C33 18 nF: **273 Hz,
+  Q 0.74**. It is not −3 dB/octave pink noise.
+- **Gains still estimated.** The gains of the noise VCAs (Q48 for the snappy, Q52 for the toms) are not on
+  the schematic. Each is set so that its noise sits against its drum as on the recordings: snappy adds
+  0.018 r.m.s. over 80 ms at SNAPPY 5 (recordings 0.018), and the tom tail is about 4 % of the ring.
+- **Accent.** The accent circuit (Q30–Q34, VR3 AC LEVEL 10 k B, R113 4.7 k on the TRIG line) agrees with
+  the 4–14 V pulse already used.
