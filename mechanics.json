@@ -1,673 +1,703 @@
 {
- "version": 1,
- "values": [
-  {
-   "name": "instruments",
-   "group": "sound",
-   "value": 11,
-   "source": "manual (reference/TR-808/Manual)"
-  },
-  {
-   "name": "variations per pattern",
-   "group": "sequencer",
-   "value": 8,
-   "source": "manual (reference/TR-808/Manual)"
-  },
-  {
-   "name": "steps per row",
-   "group": "sequencer",
-   "value": 16,
-   "source": "manual (reference/TR-808/Manual)"
-  },
-  {
-   "name": "last step per instrument",
-   "group": "sequencer",
-   "value": true,
-   "source": "manual (reference/TR-808/Manual)"
-  },
-  {
-   "name": "flam type 1 spacing",
-   "group": "sequencer",
-   "value": 0,
-   "unit": "ms",
-   "source": "manual (reference/TR-808/Manual)"
-  },
-  {
-   "name": "flam type 2 spacing",
-   "group": "sequencer",
-   "value": 20,
-   "unit": "ms",
-   "source": "manual (reference/TR-808/Manual)"
-  },
-  {
-   "name": "flam type 9 spacing",
-   "group": "sequencer",
-   "value": 48,
-   "unit": "ms",
-   "source": "manual (reference/TR-808/Manual)"
-  },
-  {
-   "name": "sub step types",
-   "group": "sequencer",
-   "value": "duplets, triplets, quadruplets",
-   "source": "manual (reference/TR-808/Manual)"
-  },
-  {
-   "name": "instrument shuffle multiplies main shuffle",
-   "group": "sequencer",
-   "value": true,
-   "source": "manual (reference/TR-808/Manual)"
-  },
-  {
-   "name": "solo has priority over mute",
-   "group": "sequencer",
-   "value": true,
-   "source": "manual (reference/TR-808/Manual)"
-  },
-  {
-   "name": "variation change",
-   "group": "sequencer",
-   "value": "next measure (MIDI notes: immediately)",
-   "source": "manual (reference/TR-808/Manual)"
-  },
-  {
-   "name": "note variation A-H",
-   "group": "midi",
-   "value": "24-31",
-   "source": "manual (reference/TR-808/Manual)"
-  },
-  {
-   "name": "note start / stop",
-   "group": "midi",
-   "value": "32 / 33",
-   "source": "manual (reference/TR-808/Manual)"
-  },
-  {
-   "name": "note bass drum",
-   "group": "midi",
-   "value": "35, 36",
-   "source": "manual (reference/TR-808/Manual)"
-  },
-  {
-   "name": "note snare",
-   "group": "midi",
-   "value": "38, 40",
-   "source": "manual (reference/TR-808/Manual)"
-  },
-  {
-   "name": "note closed hihat",
-   "group": "midi",
-   "value": "42, 44",
-   "source": "manual (reference/TR-808/Manual)"
-  },
-  {
-   "name": "note open hihat",
-   "group": "midi",
-   "value": 46,
-   "source": "manual (reference/TR-808/Manual)"
-  },
-  {
-   "name": "cc volume",
-   "group": "midi",
-   "value": 7,
-   "source": "manual (reference/TR-808/Manual)"
-  },
-  {
-   "name": "cc shuffle",
-   "group": "midi",
-   "value": 9,
-   "source": "manual (reference/TR-808/Manual)"
-  },
-  {
-   "name": "cc total accent",
-   "group": "midi",
-   "value": 71,
-   "source": "manual (reference/TR-808/Manual)"
-  },
-  {
-   "name": "main window size",
-   "group": "panel",
-   "value": "1600x940",
-   "source": "reference/TR-808/Script/ScriptView.xml"
-  },
-  {
-   "name": "edit window size",
-   "group": "panel",
-   "value": "1600x604",
-   "source": "reference/TR-808/Script/panelPatternEdit.png"
-  },
-  {
-   "name": "step key colours",
-   "group": "panel",
-   "value": "red, orange, yellow, white",
-   "source": "reference/TR-808/Script/buttonStep*.png"
-  },
-  {
-   "name": "bass drum structure",
-   "group": "sound",
-   "value": "resonator, Q set by decay, Q and pitch modulation at attack, output tone filter",
-   "source": "function 0x180495a00 (control names)"
-  },
-  {
-   "name": "snare structure",
-   "group": "sound",
-   "value": "two body resonators + snappy noise with 3 falls",
-   "source": "function 0x180495a00 (control names)"
-  },
-  {
-   "name": "clap structure",
-   "group": "sound",
-   "value": "band-pass + low-pass noise",
-   "source": "function 0x180495a00 (control names)"
-  },
-  {
-   "name": "cowbell structure",
-   "group": "sound",
-   "value": "two oscillators + high-pass",
-   "source": "function 0x180495a00 (control names)"
-  },
-  {
-   "name": "pattern count",
-   "group": "sequencer",
-   "value": 16,
-   "estimated": true
-  },
-  {
-   "name": "weak beat level",
-   "group": "sequencer",
-   "value": 0.5,
-   "unit": "x",
-   "estimated": true
-  },
-  {
-   "name": "shuffle maximum delay",
-   "group": "sequencer",
-   "value": 0.333,
-   "unit": "step",
-   "estimated": true
-  },
-  {
-   "name": "clap bursts",
-   "group": "sound",
-   "value": 3,
-   "estimated": true
-  },
-  {
-   "name": "clap burst spacing",
-   "group": "sound",
-   "value": 10.3,
-   "unit": "ms",
-   "estimated": true
-  },
-  {
-   "name": "metal oscillators",
-   "group": "sound",
-   "value": "205.3, 304.4, 369.6, 522.7, 540, 800",
-   "unit": "Hz",
-   "estimated": true
-  },
-  {
-   "name": "closed hat chokes open hat",
-   "group": "sound",
-   "value": true,
-   "estimated": true
-  },
-  {
-   "name": "pitch drift per hit",
-   "group": "sound",
-   "value": 0.25,
-   "unit": "%",
-   "estimated": true
-  },
-  {
-   "name": "kit memory",
-   "group": "sequencer",
-   "value": 16,
-   "estimated": true
-  },
-  {
-   "name": "plug-in name",
-   "group": "panel",
-   "value": "LINUX-808",
-   "source": "person's request"
-  },
-  {
-   "name": "bass drum frequency",
-   "group": "sound",
-   "value": 56,
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "Hz"
-  },
-  {
-   "name": "bass drum decay short/mid/long",
-   "group": "sound",
-   "value": "50 / 300 / 800",
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "ms"
-  },
-  {
-   "name": "bass drum level normal/accent",
-   "group": "sound",
-   "value": "3.5 / 10",
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "Vpp"
-  },
-  {
-   "name": "snare frequencies",
-   "group": "sound",
-   "value": "238 + 476",
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "Hz"
-  },
-  {
-   "name": "snare decay",
-   "group": "sound",
-   "value": 60,
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "ms"
-  },
-  {
-   "name": "snare level normal/accent",
-   "group": "sound",
-   "value": "3 / 10",
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "Vpp"
-  },
-  {
-   "name": "low tom frequency low/mid/high",
-   "group": "sound",
-   "value": "80 / 90 / 100",
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "Hz"
-  },
-  {
-   "name": "low tom decay",
-   "group": "sound",
-   "value": 200,
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "ms"
-  },
-  {
-   "name": "mid tom frequency low/mid/high",
-   "group": "sound",
-   "value": "120 / 135 / 160",
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "Hz"
-  },
-  {
-   "name": "mid tom decay",
-   "group": "sound",
-   "value": 130,
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "ms"
-  },
-  {
-   "name": "high tom frequency low/mid/high",
-   "group": "sound",
-   "value": "165 / 185 / 220",
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "Hz"
-  },
-  {
-   "name": "high tom decay",
-   "group": "sound",
-   "value": 100,
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "ms"
-  },
-  {
-   "name": "low conga frequency",
-   "group": "sound",
-   "value": "165 / 185 / 220",
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "Hz"
-  },
-  {
-   "name": "low conga decay",
-   "group": "sound",
-   "value": 180,
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "ms"
-  },
-  {
-   "name": "mid conga frequency",
-   "group": "sound",
-   "value": "250 / 280 / 310",
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "Hz"
-  },
-  {
-   "name": "mid conga decay",
-   "group": "sound",
-   "value": 100,
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "ms"
-  },
-  {
-   "name": "high conga frequency",
-   "group": "sound",
-   "value": "370 / 400 / 455",
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "Hz"
-  },
-  {
-   "name": "high conga decay",
-   "group": "sound",
-   "value": 80,
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "ms"
-  },
-  {
-   "name": "claves frequency",
-   "group": "sound",
-   "value": 2500,
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "Hz"
-  },
-  {
-   "name": "claves decay",
-   "group": "sound",
-   "value": 25,
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "ms"
-  },
-  {
-   "name": "rim shot frequencies",
-   "group": "sound",
-   "value": "1667 + 455",
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "Hz"
-  },
-  {
-   "name": "rim shot decay",
-   "group": "sound",
-   "value": 10,
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "ms"
-  },
-  {
-   "name": "maracas decay",
-   "group": "sound",
-   "value": "25 - 35",
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "ms"
-  },
-  {
-   "name": "hand clap decay",
-   "group": "sound",
-   "value": 100,
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "ms"
-  },
-  {
-   "name": "hand clap level normal",
-   "group": "sound",
-   "value": 6,
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "Vpp"
-  },
-  {
-   "name": "cowbell frequencies",
-   "group": "sound",
-   "value": "800 + 540",
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "Hz"
-  },
-  {
-   "name": "cowbell decay",
-   "group": "sound",
-   "value": 50,
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "ms"
-  },
-  {
-   "name": "cymbal decay short/mid/long",
-   "group": "sound",
-   "value": "350 / 800 / 1200",
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "ms"
-  },
-  {
-   "name": "open hihat decay short/mid/long",
-   "group": "sound",
-   "value": "90 / 450 / 600",
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "ms"
-  },
-  {
-   "name": "closed hihat decay",
-   "group": "sound",
-   "value": 50,
-   "source": "service manual p.14 (Checking voices table)",
-   "unit": "ms"
-  },
-  {
-   "name": "decay time definition",
-   "group": "sound",
-   "value": "time to 1/10 Vpp",
-   "source": "service manual p.14 (Checking voices table)"
-  },
-  {
-   "name": "bass drum attack",
-   "group": "sound",
-   "value": "half cycle at 2x frequency, then re-trigger",
-   "source": "service manual p.5 (Bass Drum)"
-  },
-  {
-   "name": "AB mode pairs",
-   "group": "option",
-   "value": "A+B, C+D, E+F, G+H = one 32-step sequence",
-   "source": "hardware TR-808 AB mode (person's request); service manual p.2 pattern A/B"
-  },
-  {
-   "name": "AB last step range",
-   "group": "sequencer",
-   "value": "17-32 (A half always 16)",
-   "source": "estimated"
-  },
-  {
-   "name": "panel view hides alt switches",
-   "group": "ui",
-   "value": "true",
-   "source": "manual p.3 PANEL view shows GAIN/PAN/TUNE"
-  },
-  {
-   "name": "compact layout cut",
-   "group": "ui",
-   "value": "top 118 units, bottom 48 units",
-   "source": "estimated from manual p.12 Layout Compact"
-  },
-  {
-   "name": "default MIDI CC map",
-   "group": "midi",
-   "value": "26 links, manual CC table",
-   "source": "manual p.8 About CC"
-  },
-  {
-   "name": "MIDI learn rule",
-   "group": "midi",
-   "value": "one CC per knob, latest wins",
-   "source": "manual p.11"
-  },
-  {
-   "name": "sub outputs",
-   "group": "audio",
-   "value": "main + 11 stereo, manual order",
-   "source": "manual p.8 DAW Multi-Out Support"
-  },
-  {
-   "name": "low CPU mode",
-   "group": "audio",
-   "value": "voices at half rate, noise x sqrt(1/2)",
-   "source": "estimated (manual p.12 names the option only)"
-  },
-  {
-   "name": "export MIDI",
-   "group": "option",
-   "value": "SMF 0, 96 ppq, ch 10, vel 100/127/50",
-   "source": "estimated (manual p.7 drag and drop)"
-  },
-  {
-   "name": "export audio",
-   "group": "option",
-   "value": "WAV 24-bit 44.1 kHz loop",
-   "source": "estimated (manual p.7 drag and drop)"
-  },
-  {
-   "name": "bank file",
-   "group": "memory",
-   "value": "16 patterns + 16 kits",
-   "source": "manual p.9-10 (original: 128 each)"
-  },
-  {
-   "name": "GAIN range",
-   "group": "sound",
-   "value": "0-255, centre 128, shown -128..127",
-   "source": "ScriptViewCommon.xml knob sp.saveKit.INST0 BOOST + Script.xml range; ScriptResource.xml minus128Plus127"
-  },
-  {
-   "name": "PAN display",
-   "group": "ui",
-   "value": "L128..0..127R",
-   "source": "ScriptResource.xml panTable"
-  },
-  {
-   "name": "GAIN curve",
-   "group": "sound",
-   "value": "below centre −0.625 dB per step (−40 dB at −64, silent at −128); above centre +0.3 dB per step of drive into a saturator (peak about +4 to +7 dB at +127, heavily squashed)",
-   "source": "measured on Roland's TR-808 plug-in under Wine/REAPER, BD/SD/CH at 11 GAIN positions (COMPARISON-ROLAND-PLUGIN.md); test gain_matches_the_measured_curve"
-  },
-  {
-   "name": "output ports",
-   "group": "audio",
-   "value": "12 stereo (mix + Sub 1-11)",
-   "source": "manual p.8; checked by loading the CLAP"
-  },
-  {
-   "name": "preset patterns",
-   "group": "memory",
-   "value": "32 (Preset 001-032)",
-   "source": "original preset bank file 1 Preset.bin"
-  },
-  {
-   "name": "preset kits",
-   "group": "memory",
-   "value": "10",
-   "source": "original preset bank file 1 Preset.bin"
-  },
-  {
-   "name": "step value encoding",
-   "group": "sequencer",
-   "value": "level byte 0x50/0x32, sub nibble 2-4, flam bit 15",
-   "source": "original preset bank file + Script.xml"
-  },
-  {
-   "name": "accent bit order",
-   "group": "sequencer",
-   "value": "bit 0 = step 1",
-   "source": "original preset bank file (hit counts 794 vs 395)"
-  },
-  {
-   "name": "scale codes",
-   "group": "sequencer",
-   "value": "0 1/16T, 1 1/8T, 2 1/16, 3 1/32",
-   "source": "original panel ruler order + preset 007"
-  },
-  {
-   "name": "pattern memory size",
-   "group": "memory",
-   "value": "64 patterns, 64 kits",
-   "source": "estimated (original: 128 each)"
-  },
-  {
-   "name": "original banks",
-   "group": "memory",
-   "value": "9 (Preset + 8 artist/style banks)",
-   "source": "bank files in the reference folder"
-  },
-  {
-   "name": "accent level per pattern",
-   "group": "sequencer",
-   "value": "ptnCmn.ACCENT = AC LEVEL",
-   "source": "original control table (FUN_1804ea470) + bank files"
-  },
-  {
-   "name": "bass drum circuit resonance (Q43 off)",
-   "group": "sound",
-   "value": "49.4 Hz",
-   "source": "computed from service manual p.9 parts (C41 C42 15 nF, R167 1 M, R166 6.8 k + R165 47 k, R161 1 M, R170 470 k)"
-  },
-  {
-   "name": "bass drum circuit DECAY range",
-   "group": "sound",
-   "value": "15–380 ms",
-   "source": "computed from service manual p.9 parts (VR6 500 k, R164 R169 47 k, R170 470 k); test bass_drum_circuit_rings_like_the_machine"
-  },
-  {
-   "name": "bass drum circuit TONE pot taper",
-   "group": "sound",
-   "value": "reverse log, exponent 2.5",
-   "source": "estimated"
-  },
-  {
-   "name": "bass drum LEVEL pot VR4 value",
-   "group": "sound",
-   "value": "50 kΩ",
-   "source": "estimated (not printed on the schematic)"
-  },
-  {
-   "name": "snare circuit heads (changed parts)",
-   "group": "sound",
-   "value": "173 Hz / 30 ms, 336 Hz / 9.4 ms",
-   "source": "service manual p.9 'portion changed' parts with the Fig. 11 formula; recordings 172 / 339.6 Hz"
-  },
-  {
-   "name": "tom circuit pitches at TUNE 5",
-   "group": "sound",
-   "value": "LT 87, MT 135, HT 182, LC 193, MC 277, HC 406 Hz",
-   "source": "service manual p.9 parts; test circuit_peaks"
-  },
-  {
-   "name": "metal band-passes (IC3)",
-   "group": "sound",
-   "value": "3.45 kHz and 7.10 kHz",
-   "source": "service manual p.13 parts (C13/C14 6.8 nF, C15/C16 3.3 nF, R56/R58 560 Ω, R57/R59 82 k)"
-  },
-  {
-   "name": "clap sawtooth and reverb envelope in circuit mode",
-   "group": "sound",
-   "value": "slaps 11.5 ms apart (4.5 ms), clap 13 ms",
-   "source": "measured (recordings); circuit not traced"
-  },
-  {
-   "name": "cowbell envelope in circuit mode",
-   "group": "sound",
-   "value": "0.81 × 14 ms + 0.19 × 95 ms",
-   "source": "measured (recordings); circuit not traced"
-  },
-  {
-   "name": "claves feedback weight (R313)",
-   "group": "sound",
-   "value": 0.78,
-   "source": "estimated"
-  },
-  {
-   "name": "white noise level",
-   "group": "sound",
-   "value": "130 mV rms, top cut above 7.2 kHz",
-   "source": "reference scan TR808_4 (TM4 W.N. LEVEL; C202 22 pF across R130 1 M)"
-  },
-  {
-   "name": "tom noise (P.N.) filter",
-   "group": "sound",
-   "value": "273 Hz low-pass, Q 0.74",
-   "source": "reference scan TR808_4 (IC24 b: R132 R133 22 k, C32 39 nF, C33 18 nF)"
-  },
-  {
-   "name": "snappy and tom noise VCA gains",
-   "group": "sound",
-   "value": "Q48 657 V/A, Q52 1.1",
-   "source": "estimated (set against the recordings' balance)"
-  }
- ]
+  "version": 1,
+  "values": [
+    {
+      "name": "instruments",
+      "group": "sound",
+      "value": 11,
+      "source": "manual (reference/TR-808/Manual)"
+    },
+    {
+      "name": "variations per pattern",
+      "group": "sequencer",
+      "value": 8,
+      "source": "manual (reference/TR-808/Manual)"
+    },
+    {
+      "name": "steps per row",
+      "group": "sequencer",
+      "value": 16,
+      "source": "manual (reference/TR-808/Manual)"
+    },
+    {
+      "name": "last step per instrument",
+      "group": "sequencer",
+      "value": true,
+      "source": "manual (reference/TR-808/Manual)"
+    },
+    {
+      "name": "flam type 1 spacing",
+      "group": "sequencer",
+      "value": 0,
+      "unit": "ms",
+      "source": "manual (reference/TR-808/Manual)"
+    },
+    {
+      "name": "flam type 2 spacing",
+      "group": "sequencer",
+      "value": 20,
+      "unit": "ms",
+      "source": "manual (reference/TR-808/Manual)"
+    },
+    {
+      "name": "flam type 9 spacing",
+      "group": "sequencer",
+      "value": 48,
+      "unit": "ms",
+      "source": "manual (reference/TR-808/Manual)"
+    },
+    {
+      "name": "sub step types",
+      "group": "sequencer",
+      "value": "duplets, triplets, quadruplets",
+      "source": "manual (reference/TR-808/Manual)"
+    },
+    {
+      "name": "instrument shuffle multiplies main shuffle",
+      "group": "sequencer",
+      "value": true,
+      "source": "manual (reference/TR-808/Manual)"
+    },
+    {
+      "name": "solo has priority over mute",
+      "group": "sequencer",
+      "value": true,
+      "source": "manual (reference/TR-808/Manual)"
+    },
+    {
+      "name": "variation change",
+      "group": "sequencer",
+      "value": "next measure (MIDI notes: immediately)",
+      "source": "manual (reference/TR-808/Manual)"
+    },
+    {
+      "name": "note variation A-H",
+      "group": "midi",
+      "value": "24-31",
+      "source": "manual (reference/TR-808/Manual)"
+    },
+    {
+      "name": "note start / stop",
+      "group": "midi",
+      "value": "32 / 33",
+      "source": "manual (reference/TR-808/Manual)"
+    },
+    {
+      "name": "note bass drum",
+      "group": "midi",
+      "value": "35, 36",
+      "source": "manual (reference/TR-808/Manual)"
+    },
+    {
+      "name": "note snare",
+      "group": "midi",
+      "value": "38, 40",
+      "source": "manual (reference/TR-808/Manual)"
+    },
+    {
+      "name": "note closed hihat",
+      "group": "midi",
+      "value": "42, 44",
+      "source": "manual (reference/TR-808/Manual)"
+    },
+    {
+      "name": "note open hihat",
+      "group": "midi",
+      "value": 46,
+      "source": "manual (reference/TR-808/Manual)"
+    },
+    {
+      "name": "cc volume",
+      "group": "midi",
+      "value": 7,
+      "source": "manual (reference/TR-808/Manual)"
+    },
+    {
+      "name": "cc shuffle",
+      "group": "midi",
+      "value": 9,
+      "source": "manual (reference/TR-808/Manual)"
+    },
+    {
+      "name": "cc total accent",
+      "group": "midi",
+      "value": 71,
+      "source": "manual (reference/TR-808/Manual)"
+    },
+    {
+      "name": "main window size",
+      "group": "panel",
+      "value": "1600x940",
+      "source": "reference/TR-808/Script/ScriptView.xml"
+    },
+    {
+      "name": "edit window size",
+      "group": "panel",
+      "value": "1600x604",
+      "source": "reference/TR-808/Script/panelPatternEdit.png"
+    },
+    {
+      "name": "step key colours",
+      "group": "panel",
+      "value": "red, orange, yellow, white",
+      "source": "reference/TR-808/Script/buttonStep*.png"
+    },
+    {
+      "name": "bass drum structure",
+      "group": "sound",
+      "value": "resonator, Q set by decay, Q and pitch modulation at attack, output tone filter",
+      "source": "function 0x180495a00 (control names)"
+    },
+    {
+      "name": "snare structure",
+      "group": "sound",
+      "value": "two body resonators + snappy noise with 3 falls",
+      "source": "function 0x180495a00 (control names)"
+    },
+    {
+      "name": "clap structure",
+      "group": "sound",
+      "value": "band-pass + low-pass noise",
+      "source": "function 0x180495a00 (control names)"
+    },
+    {
+      "name": "cowbell structure",
+      "group": "sound",
+      "value": "two oscillators + high-pass",
+      "source": "function 0x180495a00 (control names)"
+    },
+    {
+      "name": "pattern count",
+      "group": "sequencer",
+      "value": 16,
+      "estimated": true
+    },
+    {
+      "name": "weak beat level",
+      "group": "sequencer",
+      "value": 0.5,
+      "unit": "x",
+      "estimated": true
+    },
+    {
+      "name": "shuffle maximum delay",
+      "group": "sequencer",
+      "value": 0.333,
+      "unit": "step",
+      "estimated": true
+    },
+    {
+      "name": "clap bursts",
+      "group": "sound",
+      "value": 3,
+      "estimated": true
+    },
+    {
+      "name": "clap burst spacing",
+      "group": "sound",
+      "value": 10.3,
+      "unit": "ms",
+      "estimated": true
+    },
+    {
+      "name": "metal oscillators",
+      "group": "sound",
+      "value": "205.3, 304.4, 369.6, 522.7, 540, 800",
+      "unit": "Hz",
+      "estimated": true
+    },
+    {
+      "name": "closed hat chokes open hat",
+      "group": "sound",
+      "value": true,
+      "estimated": true
+    },
+    {
+      "name": "pitch drift per hit",
+      "group": "sound",
+      "value": 0.25,
+      "unit": "%",
+      "estimated": true
+    },
+    {
+      "name": "kit memory",
+      "group": "sequencer",
+      "value": 16,
+      "estimated": true
+    },
+    {
+      "name": "plug-in name",
+      "group": "panel",
+      "value": "LINUX-808",
+      "source": "person's request"
+    },
+    {
+      "name": "bass drum frequency",
+      "group": "sound",
+      "value": 56,
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "Hz"
+    },
+    {
+      "name": "bass drum decay short/mid/long",
+      "group": "sound",
+      "value": "50 / 300 / 800",
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "ms"
+    },
+    {
+      "name": "bass drum level normal/accent",
+      "group": "sound",
+      "value": "3.5 / 10",
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "Vpp"
+    },
+    {
+      "name": "snare frequencies",
+      "group": "sound",
+      "value": "238 + 476",
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "Hz"
+    },
+    {
+      "name": "snare decay",
+      "group": "sound",
+      "value": 60,
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "ms"
+    },
+    {
+      "name": "snare level normal/accent",
+      "group": "sound",
+      "value": "3 / 10",
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "Vpp"
+    },
+    {
+      "name": "low tom frequency low/mid/high",
+      "group": "sound",
+      "value": "80 / 90 / 100",
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "Hz"
+    },
+    {
+      "name": "low tom decay",
+      "group": "sound",
+      "value": 200,
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "ms"
+    },
+    {
+      "name": "mid tom frequency low/mid/high",
+      "group": "sound",
+      "value": "120 / 135 / 160",
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "Hz"
+    },
+    {
+      "name": "mid tom decay",
+      "group": "sound",
+      "value": 130,
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "ms"
+    },
+    {
+      "name": "high tom frequency low/mid/high",
+      "group": "sound",
+      "value": "165 / 185 / 220",
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "Hz"
+    },
+    {
+      "name": "high tom decay",
+      "group": "sound",
+      "value": 100,
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "ms"
+    },
+    {
+      "name": "low conga frequency",
+      "group": "sound",
+      "value": "165 / 185 / 220",
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "Hz"
+    },
+    {
+      "name": "low conga decay",
+      "group": "sound",
+      "value": 180,
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "ms"
+    },
+    {
+      "name": "mid conga frequency",
+      "group": "sound",
+      "value": "250 / 280 / 310",
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "Hz"
+    },
+    {
+      "name": "mid conga decay",
+      "group": "sound",
+      "value": 100,
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "ms"
+    },
+    {
+      "name": "high conga frequency",
+      "group": "sound",
+      "value": "370 / 400 / 455",
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "Hz"
+    },
+    {
+      "name": "high conga decay",
+      "group": "sound",
+      "value": 80,
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "ms"
+    },
+    {
+      "name": "claves frequency",
+      "group": "sound",
+      "value": 2500,
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "Hz"
+    },
+    {
+      "name": "claves decay",
+      "group": "sound",
+      "value": 25,
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "ms"
+    },
+    {
+      "name": "rim shot frequencies",
+      "group": "sound",
+      "value": "1667 + 455",
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "Hz"
+    },
+    {
+      "name": "rim shot decay",
+      "group": "sound",
+      "value": 10,
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "ms"
+    },
+    {
+      "name": "maracas decay",
+      "group": "sound",
+      "value": "25 - 35",
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "ms"
+    },
+    {
+      "name": "hand clap decay",
+      "group": "sound",
+      "value": 100,
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "ms"
+    },
+    {
+      "name": "hand clap level normal",
+      "group": "sound",
+      "value": 6,
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "Vpp"
+    },
+    {
+      "name": "cowbell frequencies",
+      "group": "sound",
+      "value": "800 + 540",
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "Hz"
+    },
+    {
+      "name": "cowbell decay",
+      "group": "sound",
+      "value": 50,
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "ms"
+    },
+    {
+      "name": "cymbal decay short/mid/long",
+      "group": "sound",
+      "value": "350 / 800 / 1200",
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "ms"
+    },
+    {
+      "name": "open hihat decay short/mid/long",
+      "group": "sound",
+      "value": "90 / 450 / 600",
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "ms"
+    },
+    {
+      "name": "closed hihat decay",
+      "group": "sound",
+      "value": 50,
+      "source": "service manual p.14 (Checking voices table)",
+      "unit": "ms"
+    },
+    {
+      "name": "decay time definition",
+      "group": "sound",
+      "value": "time to 1/10 Vpp",
+      "source": "service manual p.14 (Checking voices table)"
+    },
+    {
+      "name": "bass drum attack",
+      "group": "sound",
+      "value": "half cycle at 2x frequency, then re-trigger",
+      "source": "service manual p.5 (Bass Drum)"
+    },
+    {
+      "name": "AB mode pairs",
+      "group": "option",
+      "value": "A+B, C+D, E+F, G+H = one 32-step sequence",
+      "source": "hardware TR-808 AB mode (person's request); service manual p.2 pattern A/B"
+    },
+    {
+      "name": "AB last step range",
+      "group": "sequencer",
+      "value": "17-32 (A half always 16)",
+      "source": "estimated"
+    },
+    {
+      "name": "panel view hides alt switches",
+      "group": "ui",
+      "value": "true",
+      "source": "manual p.3 PANEL view shows GAIN/PAN/TUNE"
+    },
+    {
+      "name": "compact layout cut",
+      "group": "ui",
+      "value": "top 118 units, bottom 48 units",
+      "source": "estimated from manual p.12 Layout Compact"
+    },
+    {
+      "name": "default MIDI CC map",
+      "group": "midi",
+      "value": "26 links, manual CC table",
+      "source": "manual p.8 About CC"
+    },
+    {
+      "name": "MIDI learn rule",
+      "group": "midi",
+      "value": "one CC per knob, latest wins",
+      "source": "manual p.11"
+    },
+    {
+      "name": "sub outputs",
+      "group": "audio",
+      "value": "main + 11 stereo, manual order",
+      "source": "manual p.8 DAW Multi-Out Support"
+    },
+    {
+      "name": "low CPU mode",
+      "group": "audio",
+      "value": "voices at half rate, noise x sqrt(1/2)",
+      "source": "estimated (manual p.12 names the option only)"
+    },
+    {
+      "name": "export MIDI",
+      "group": "option",
+      "value": "SMF 0, 96 ppq, ch 10, vel 100/127/50",
+      "source": "estimated (manual p.7 drag and drop)"
+    },
+    {
+      "name": "export audio",
+      "group": "option",
+      "value": "WAV 24-bit 44.1 kHz loop",
+      "source": "estimated (manual p.7 drag and drop)"
+    },
+    {
+      "name": "bank file",
+      "group": "memory",
+      "value": "16 patterns + 16 kits",
+      "source": "manual p.9-10 (original: 128 each)"
+    },
+    {
+      "name": "GAIN range",
+      "group": "sound",
+      "value": "0-255, centre 128, shown -128..127",
+      "source": "ScriptViewCommon.xml knob sp.saveKit.INST0 BOOST + Script.xml range; ScriptResource.xml minus128Plus127"
+    },
+    {
+      "name": "PAN display",
+      "group": "ui",
+      "value": "L128..0..127R",
+      "source": "ScriptResource.xml panTable"
+    },
+    {
+      "name": "GAIN curve",
+      "group": "sound",
+      "value": "below centre −0.625 dB per step (−40 dB at −64, silent at −128); above centre +0.3 dB per step of drive into a saturator (peak about +4 to +7 dB at +127, heavily squashed)",
+      "source": "measured on Roland's TR-808 plug-in under Wine/REAPER, BD/SD/CH at 11 GAIN positions (COMPARISON-ROLAND-PLUGIN.md); test gain_matches_the_measured_curve"
+    },
+    {
+      "name": "output ports",
+      "group": "audio",
+      "value": "12 stereo (mix + Sub 1-11)",
+      "source": "manual p.8; checked by loading the CLAP"
+    },
+    {
+      "name": "preset patterns",
+      "group": "memory",
+      "value": "32 (Preset 001-032)",
+      "source": "original preset bank file 1 Preset.bin"
+    },
+    {
+      "name": "preset kits",
+      "group": "memory",
+      "value": "10",
+      "source": "original preset bank file 1 Preset.bin"
+    },
+    {
+      "name": "step value encoding",
+      "group": "sequencer",
+      "value": "level byte 0x50/0x32, sub nibble 2-4, flam bit 15",
+      "source": "original preset bank file + Script.xml"
+    },
+    {
+      "name": "accent bit order",
+      "group": "sequencer",
+      "value": "bit 0 = step 1",
+      "source": "original preset bank file (hit counts 794 vs 395)"
+    },
+    {
+      "name": "scale codes",
+      "group": "sequencer",
+      "value": "0 1/16T, 1 1/8T, 2 1/16, 3 1/32",
+      "source": "original panel ruler order + preset 007"
+    },
+    {
+      "name": "pattern memory size",
+      "group": "memory",
+      "value": "64 patterns, 64 kits",
+      "source": "estimated (original: 128 each)"
+    },
+    {
+      "name": "original banks",
+      "group": "memory",
+      "value": "9 (Preset + 8 artist/style banks)",
+      "source": "bank files in the reference folder"
+    },
+    {
+      "name": "accent level per pattern",
+      "group": "sequencer",
+      "value": "ptnCmn.ACCENT = AC LEVEL",
+      "source": "original control table (FUN_1804ea470) + bank files"
+    },
+    {
+      "name": "bass drum circuit resonance (Q43 off)",
+      "group": "sound",
+      "value": "49.4 Hz",
+      "source": "computed from service manual p.9 parts (C41 C42 15 nF, R167 1 M, R166 6.8 k + R165 47 k, R161 1 M, R170 470 k)"
+    },
+    {
+      "name": "bass drum circuit DECAY range",
+      "group": "sound",
+      "value": "15–380 ms",
+      "source": "computed from service manual p.9 parts (VR6 500 k, R164 R169 47 k, R170 470 k); test bass_drum_circuit_rings_like_the_machine"
+    },
+    {
+      "name": "bass drum circuit TONE pot taper",
+      "group": "sound",
+      "value": "reverse log, exponent 2.5",
+      "source": "estimated"
+    },
+    {
+      "name": "bass drum LEVEL pot VR4 value",
+      "group": "sound",
+      "value": "50 kΩ",
+      "source": "estimated (not printed on the schematic)"
+    },
+    {
+      "name": "snare circuit heads (changed parts)",
+      "group": "sound",
+      "value": "173 Hz / 30 ms, 336 Hz / 9.4 ms",
+      "source": "service manual p.9 'portion changed' parts with the Fig. 11 formula; recordings 172 / 339.6 Hz"
+    },
+    {
+      "name": "tom circuit pitches at TUNE 5",
+      "group": "sound",
+      "value": "LT 87, MT 135, HT 182, LC 193, MC 277, HC 406 Hz",
+      "source": "service manual p.9 parts; test circuit_peaks"
+    },
+    {
+      "name": "metal band-passes (IC3)",
+      "group": "sound",
+      "value": "3.45 kHz and 7.10 kHz",
+      "source": "service manual p.13 parts (C13/C14 6.8 nF, C15/C16 3.3 nF, R56/R58 560 Ω, R57/R59 82 k)"
+    },
+    {
+      "name": "clap sawtooth and reverb envelope in circuit mode",
+      "group": "sound",
+      "value": "slaps 11.5 ms apart (4.5 ms), clap 13 ms",
+      "source": "measured (recordings); circuit not traced"
+    },
+    {
+      "name": "cowbell envelope in circuit mode",
+      "group": "sound",
+      "value": "0.81 × 14 ms + 0.19 × 95 ms",
+      "source": "measured (recordings); circuit not traced"
+    },
+    {
+      "name": "claves feedback weight (R313)",
+      "group": "sound",
+      "value": 0.78,
+      "source": "estimated"
+    },
+    {
+      "name": "white noise level",
+      "group": "sound",
+      "value": "130 mV rms, top cut above 7.2 kHz",
+      "source": "reference scan TR808_4 (TM4 W.N. LEVEL; C202 22 pF across R130 1 M)"
+    },
+    {
+      "name": "tom noise (P.N.) filter",
+      "group": "sound",
+      "value": "273 Hz low-pass, Q 0.74",
+      "source": "reference scan TR808_4 (IC24 b: R132 R133 22 k, C32 39 nF, C33 18 nF)"
+    },
+    {
+      "name": "snappy and tom noise VCA gains",
+      "group": "sound",
+      "value": "Q48 657 V/A, Q52 1.1",
+      "source": "estimated (set against the recordings' balance)"
+    },
+    {
+      "name": "shared ±15 V supply regulation",
+      "group": "sound",
+      "value": "5 mV over 0–50 mA (0.1 Ω), 75 dB ripple rejection, regulates from 18 V in",
+      "source": "service notes p.2 (TA7179P data)"
+    },
+    {
+      "name": "supply filter",
+      "group": "sound",
+      "value": "23 V DC at 0.15 A into C12/C13 1000 µF, full-wave",
+      "source": "service notes p.13 (power supply PS3116-051/-054)"
+    },
+    {
+      "name": "supply load of the voices",
+      "group": "sound",
+      "value": "60 mA idle per rail; voice outputs through 1 kΩ, about 5 V peak, into a 10 kΩ input (0.45 mA)",
+      "source": "estimated idle and input load; 8 W consumption and 1 kΩ multi output from service notes p.1, voice amplitudes p.14"
+    },
+    {
+      "name": "filter capacitor ageing",
+      "group": "option",
+      "value": "down to about 10 % of 1000 µF at full Age",
+      "source": "estimated"
+    },
+    {
+      "name": "tempo clock and supply ripple",
+      "group": "sequencer",
+      "value": "clock speed follows the ±15 V rail one to one",
+      "source": "estimated size; that ripple makes the TEMPO clock unstable is from service notes p.14 (DC SUPPLY)"
+    }
+  ]
 }

@@ -60,7 +60,20 @@ into the circuit and how much is plain level is estimated. The manual (p.5) link
 half cycle to the accent; here it is on every hit, as in the recordings, whose accent setting is not known.
 
 **Age** (OPTION, off by default). Fixed errors per machine (pitch up to 3 %, oscillators up to 4 %, small DECAY
-and TONE offsets), slow drift, more spread per hit, and a supply that dips on loud hits. Not measured.
+and TONE offsets), slow drift, more spread per hit, and dried-out supply capacitors (see below). Not measured.
+
+**Shared supply.** All voices run off one ±15 V supply (p.13): a transformer, a bridge rectifier, the
+1000 µF capacitors C12/C13 and a TA7179P regulator. That is how the voices act on each other beyond the
+shared oscillators, the accent and the hi-hat choke: every sound draws current from it, mostly through its
+output (1 kΩ, p.1) into whatever is plugged in. The regulator's figures (p.2: 5 mV over 0–50 mA, 75 dB ripple
+rejection) mean that on a working machine the rail moves only by microvolts, which you can't hear. The service
+notes (p.14, DC SUPPLY) describe the two ways it goes wrong: low-impedance loads on many jacks pull the supply
+down when loud voices play together, and extra ripple on the line makes the TEMPO clock unstable. Both are
+here. With Age the capacitors lose capacity and the ripple at twice the mains rate (50 Hz mains) grows; once its
+troughs reach the regulator's 18 V minimum input, the rail follows them, the sound picks up a buzz and the tempo
+wobbles. With ordinary line inputs even a fully aged machine stays just above that point. The idle draw, the
+input load, how far the capacitors age and how strongly the clock follows the rail are estimated. Crosstalk
+between voices through shared wiring is not simulated, because its size isn't known.
 
 ## Accent trigger
 

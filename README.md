@@ -21,7 +21,23 @@ here only to describe what the software is modelled on.
 
 ## What's new
 
-### 0.10.6
+Click a version to open or close it.
+
+<details open><summary><b>0.10.7</b></summary>
+
+- **Smoother, cleaner look.** Buttons, knobs, pads and switches now have soft shadows and light from above.
+  They fade when you point at them and sink a little when pressed. Knob pointers glide to a new kit's settings,
+  lamps glow and fade, the displays look like real glass, and the level meter falls back gently. The colours and
+  layout are unchanged.
+- **Shared power supply.** All sounds now draw from one simulated ±15 V supply, built from the service notes:
+  transformer, filter capacitors, regulator, and the 1 kΩ outputs the current flows through. As on the real
+  machine, the regulator holds it steady, so in normal use you won't hear it. Ripple on the supply also reaches
+  the TEMPO clock, as the service notes describe. *Age* dries out the capacitors, which takes the supply close
+  to where it would start to buzz. This replaces the made-up dip that Age had before.
+
+</details>
+
+<details><summary><b>0.10.6</b></summary>
 
 - **New name: LINUX-8080** (it was LINUX-808). The plug-in IDs are unchanged, so projects saved with the old
   name open with this one. Installing the new version replaces the old one: the packages take over from
@@ -32,13 +48,17 @@ here only to describe what the software is modelled on.
   outside closes it. Option is grouped into sections (Sound, Outputs, Panel, Patterns to your DAW, In your DAW /
   Stand-alone) with lined-up rows, and Help is a table.
 
-### 0.10.5
+</details>
+
+<details><summary><b>0.10.5</b></summary>
 
 - **Circuit Simulation: the real noise generator.** The second set of schematic scans shows the noise circuit.
   The white noise is trimmed to 130 mV r.m.s. and has its top cut above 7.2 kHz. The toms' noise is a 273 Hz
   two-pole low-pass filter on it. The snare, toms, clap and maracas now use these values in circuit mode.
 
-### 0.10.4
+</details>
+
+<details><summary><b>0.10.4</b></summary>
 
 - **Circuit Simulation.** A new choice in the Option menu, *Sound Engine*. With *Circuit Simulation* on, every
   voice is computed from the service-manual schematic, part by part: trigger pulse shapers, bridged-T networks
@@ -52,23 +72,31 @@ here only to describe what the software is modelled on.
   (−40 dB at −64, silent at the bottom). Turning it up drives the sound into saturation (0.3 dB a step), so the top
   of the range distorts hard. The sounds at GAIN 0 are unchanged.
 
-### 0.10.3
+</details>
+
+<details><summary><b>0.10.3</b></summary>
 
 - **New pattern, "Nile Electro"** (127 BPM), number 17 in the LA Electro bank, with a kit made for it, "Nile Trigger".
   The accent trigger plays the fast notes between the hi-hats; the pattern switches it on by itself. Variations: A+B
   the groove, C+D with fewer hi-hats, E+F with cowbell. To get it, load the bank again from BANK.
 
-### 0.10.2
+</details>
+
+<details><summary><b>0.10.2</b></summary>
 
 - **Now open source** under the GNU General Public License, version 3 or later. The sound and the controls are the
   same as in 0.10.1.
 
-### 0.10.1
+</details>
+
+<details><summary><b>0.10.1</b></summary>
 
 - **Accent trigger closer to the records.** The click now has the length (15 ms) and shape measured on a 1984
   electro record. For the classic fast hi-hat feel, light steps 1, 3 and 4 of every beat in the TOTAL ACCENT row.
 
-### 0.10.0
+</details>
+
+<details><summary><b>0.10.0</b></summary>
 
 - **Sounds matched to a real TR-808.** Every instrument was measured against recordings of the machine. Still
   fully synthesised: no samples are used or included.
@@ -81,6 +109,8 @@ here only to describe what the software is modelled on.
 - Far less aliasing in the cymbal, hi-hats and cowbell.
 
 Projects made with 0.7.0 or earlier open as before but sound different.
+
+</details>
 
 <details><summary>Earlier versions</summary>
 

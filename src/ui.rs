@@ -5,7 +5,7 @@
 use crate::engine::{default_cc_map, preset_kits, Engine, Kit, KITS, Pattern, Scale, Song, Step, Track, Variation, ACCENT, INSTS, PATTERNS, STEPS, SUB_OF, TEMPO_MAX, TEMPO_MIN, VARS};
 use crate::export;
 use crate::synth::VoiceParams;
-use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
+use egui::{Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 use nih_plug_egui::egui;
 use std::sync::{Arc, Mutex};
 
@@ -283,23 +283,131 @@ impl Pane {
         self.painter.line_segment([self.p(a.0, a.1), self.p(b.0, b.1)], Stroke::new(w * self.s, c));
     }
     fn screw(&self, x: f32, y: f32) {
-        self.painter.circle_filled(self.p(x, y), 8.0 * self.s, Color32::from_rgb(20, 20, 20));
-        self.painter.circle_filled(self.p(x, y), 6.0 * self.s, Color32::from_rgb(120, 122, 122));
+        let c = self.p(x, y);
+        self.painter.circle_filled(c + Vec2::new(0.0, 1.0) * self.s, 8.5 * self.s, Color32::from_black_alpha(70));
+        self.painter.circle_filled(c, 8.0 * self.s, Color32::from_rgb(20, 20, 20));
+        self.painter.circle_filled(c, 6.0 * self.s, Color32::from_rgb(112, 114, 114));
+        self.painter.circle_filled(c - Vec2::splat(1.5) * self.s, 3.5 * self.s, white(28));
         self.line((x - 4.0, y - 4.0), (x + 4.0, y + 4.0), 1.5, Color32::from_rgb(30, 30, 30));
         self.line((x - 4.0, y + 4.0), (x + 4.0, y - 4.0), 1.5, Color32::from_rgb(30, 30, 30));
     }
+    /// A soft shadow under a rounded rectangle (screen rect).
+    fn shadow(&self, rect: Rect, r: f32, depth: f32) {
+        let s = self.s;
+        for i in 0..4 {
+            let k = i as f32;
+            let grow = (1.0 + k * 1.2) * depth * 0.5 * s;
+            let rr = rect.translate(Vec2::new(0.0, depth * 0.6 * s)).expand(grow);
+            self.painter.rect_filled(rr, r * s + grow, Color32::from_black_alpha((34.0 / (1.0 + k)) as u8));
+        }
+    }
+    /// Light from above on a rounded face: a bright top edge fading down, a little shade at the foot.
+    fn sheen(&self, rect: Rect, r: f32, strength: f32) {
+        let s = self.s;
+        let inner = rect.shrink2(Vec2::new(r * s * 0.6, 0.0));
+        let top = Rect::from_min_max(Pos2::new(inner.min.x, rect.min.y + 1.0 * s), Pos2::new(inner.max.x, rect.min.y + rect.height() * 0.5));
+        self.gradient(top, white((16.0 * strength) as u8), Color32::TRANSPARENT);
+        self.painter.line_segment(
+            [Pos2::new(rect.min.x + r * s, rect.min.y + 0.8 * s), Pos2::new(rect.max.x - r * s, rect.min.y + 0.8 * s)],
+            Stroke::new(1.0 * s, white((36.0 * strength) as u8)),
+        );
+        let bottom = Rect::from_min_max(Pos2::new(inner.min.x, rect.max.y - rect.height() * 0.3), Pos2::new(inner.max.x, rect.max.y - 1.0 * s));
+        self.gradient(bottom, Color32::TRANSPARENT, Color32::from_black_alpha((30.0 * strength) as u8));
+    }
+    /// A vertical gradient over a rectangle (screen rect, square corners).
+    fn gradient(&self, rect: Rect, top: Color32, bottom: Color32) {
+        let mut m = egui::Mesh::default();
+        m.colored_vertex(rect.left_top(), top);
+        m.colored_vertex(rect.right_top(), top);
+        m.colored_vertex(rect.right_bottom(), bottom);
+        m.colored_vertex(rect.left_bottom(), bottom);
+        m.add_triangle(0, 1, 2);
+        m.add_triangle(0, 2, 3);
+        self.painter.add(egui::Shape::mesh(m));
+    }
+    /// A round lamp that glows by `glow` (0..1), with a halo when lit.
+    fn led(&self, c: Pos2, r: f32, glow: f32, on: Color32, off: Color32) {
+        let s = self.s;
+        let g = glow.clamp(0.0, 1.0);
+        if g > 0.01 {
+            for i in 0..4 {
+                let k = i as f32;
+                self.painter.circle_filled(c, r * s * (1.5 + k * 0.7), on.gamma_multiply(0.16 * g / (1.0 + k)));
+            }
+        }
+        self.painter.circle_filled(c, r * s, mix(off, on, g));
+        self.painter.circle_filled(c - Vec2::new(0.3, 0.35) * r * s, r * s * 0.42, white((30.0 + 110.0 * g) as u8));
+    }
+    /// An LCD window: recessed glass with an inner shadow and a faint reflection.
+    fn lcd(&self, x: f32, y: f32, w: f32, h: f32) {
+        let rect = self.r(x, y, w, h);
+        let s = self.s;
+        self.painter.rect_filled(rect.expand(1.5 * s), 5.0 * s, Color32::from_rgb(70, 72, 72));
+        self.painter.rect_filled(rect, 4.0 * s, Color32::from_rgb(8, 8, 8));
+        self.gradient(Rect::from_min_size(rect.min + Vec2::new(4.0, 1.0) * s, Vec2::new(rect.width() - 8.0 * s, 5.0 * s)), Color32::from_black_alpha(160), Color32::TRANSPARENT);
+        let glass = Rect::from_min_size(rect.min + Vec2::new(3.0, 3.0) * s, Vec2::new(rect.width() - 6.0 * s, rect.height() * 0.38));
+        self.painter.rect_filled(glass, 3.0 * s, white(5));
+    }
+    /// LCD text with a soft glow around the characters.
+    fn lcd_text(&self, x: f32, y: f32, t: impl ToString, size: f32, c: Color32) {
+        let t = t.to_string();
+        let f = FontId::proportional(size * self.s);
+        for d in [Vec2::new(-1.0, 0.0), Vec2::new(1.0, 0.0), Vec2::new(0.0, -1.0), Vec2::new(0.0, 1.0)] {
+            self.painter.text(self.p(x, y) + d * 1.2 * self.s, Align2::LEFT_CENTER, &t, f.clone(), c.gamma_multiply(0.12));
+        }
+        self.painter.text(self.p(x, y), Align2::LEFT_CENTER, t, f, c);
+    }
 }
+
+/// Blend two colours: `t` = 0 gives `a`, 1 gives `b`.
+fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
+    let t = t.clamp(0.0, 1.0);
+    let l = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
+    Color32::from_rgba_premultiplied(l(a.r(), b.r()), l(a.g(), b.g()), l(a.b(), b.b()), l(a.a(), b.a()))
+}
+
+/// White at `a`/255 opacity, blended as it looks on screen.
+fn white(a: u8) -> Color32 {
+    Color32::from_rgba_premultiplied(a, a, a, a)
+}
+
+/// How long hover and light changes take to fade, in seconds.
+const FADE: f32 = 0.12;
 
 /// A black hardware button; `lit` gives it a coloured face.
 fn hw_button(ui: &mut egui::Ui, pn: &Pane, id: impl std::hash::Hash, x: f32, y: f32, w: f32, h: f32, lit: Option<Color32>, label: &str) -> egui::Response {
     let rect = pn.r(x, y, w, h);
-    let resp = ui.interact(rect, ui.id().with(id), Sense::click());
+    let uid = ui.id().with(id);
+    let resp = ui.interact(rect, uid, Sense::click());
+    let ctx = ui.ctx();
+    let hover = ctx.animate_bool_with_time(uid.with("hover"), resp.hovered(), FADE);
+    let press = ctx.animate_bool_with_time(uid.with("press"), resp.is_pointer_button_down_on(), 0.05);
+    // a lit colour fades in and out instead of snapping
+    let glow = ctx.animate_bool_with_time(uid.with("lit"), lit.is_some(), 0.08);
+    let lit_c = ctx.data_mut(|d| {
+        let slot = d.get_temp_mut_or(uid.with("litc"), Color32::from_rgb(22, 22, 22));
+        if let Some(c) = lit {
+            *slot = c;
+        }
+        *slot
+    });
+    pn.shadow(rect, 3.0, 3.0 * (1.0 - press));
     pn.painter.rect_filled(rect.expand(2.0 * pn.s), 4.0 * pn.s, Color32::from_rgb(8, 8, 8));
-    let face = lit.unwrap_or(if resp.hovered() { Color32::from_rgb(40, 40, 40) } else { Color32::from_rgb(22, 22, 22) });
-    pn.painter.rect_filled(rect, 3.0 * pn.s, face);
+    let dark = mix(Color32::from_rgb(24, 24, 25), Color32::from_rgb(44, 44, 46), hover);
+    let face = mix(dark, lit_c, glow);
+    let face = mix(face, Color32::BLACK, press * 0.25);
+    let fr = rect.translate(Vec2::new(0.0, press * 1.2 * pn.s));
+    pn.painter.rect_filled(fr, 3.0 * pn.s, face);
+    pn.sheen(fr, 3.0, 1.0 - press * 0.6);
+    if glow > 0.0 {
+        pn.painter.rect_stroke(rect.expand(2.0 * pn.s), 4.0 * pn.s, Stroke::new(1.5 * pn.s, lit_c.gamma_multiply(0.35 * glow)), StrokeKind::Outside);
+    }
     if !label.is_empty() {
-        let c = if lit.is_some() { BLACK } else { INK };
-        pn.painter.text(rect.center(), Align2::CENTER_CENTER, label, FontId::proportional(15.0 * pn.s), c);
+        let c = mix(INK, BLACK, glow);
+        pn.painter.text(fr.center(), Align2::CENTER_CENTER, label, FontId::proportional(15.0 * pn.s), c);
+    }
+    if resp.hovered() {
+        ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     resp
 }
@@ -309,7 +417,8 @@ fn knob(ui: &mut egui::Ui, pn: &Pane, id: impl std::hash::Hash, cx: f32, cy: f32
     let c = pn.p(cx, cy);
     let rad = r * pn.s;
     let rect = Rect::from_center_size(c, Vec2::splat(rad * 2.6));
-    let resp = ui.interact(rect, ui.id().with(id), Sense::click_and_drag());
+    let base = ui.id().with(id);
+    let resp = ui.interact(rect, base, Sense::click_and_drag());
     if resp.dragged() {
         let fine = ui.input(|i| i.modifiers.shift);
         *value -= resp.drag_delta().y * if fine { 0.001 } else { 0.005 };
@@ -324,23 +433,51 @@ fn knob(ui: &mut egui::Ui, pn: &Pane, id: impl std::hash::Hash, cx: f32, cy: f32
         *value = default;
     }
     *value = value.clamp(0.0, 1.0);
+    let ctx = ui.ctx();
+    let uid = base.with("anim");
+    let hover = ctx.animate_bool_with_time(uid.with("hover"), resp.hovered() || resp.dragged(), FADE);
+    // the pointer glides to a new value (preset or kit change) instead of jumping
+    let shown = if resp.dragged() { ctx.animate_value_with_time(uid, *value, 0.0) } else { ctx.animate_value_with_time(uid, *value, 0.09) };
     let start = std::f32::consts::PI * 0.75;
     let sweep = std::f32::consts::PI * 1.5;
     for i in 0..=10 {
         let a = start + sweep * i as f32 / 10.0;
         let d = Vec2::angled(a);
-        pn.painter.line_segment([c + d * (rad * 1.12), c + d * (rad * 1.32)], Stroke::new(1.6 * pn.s, INK));
+        let passed = (shown * 10.0 - i as f32 + 0.5).clamp(0.0, 1.0);
+        let tick = mix(INK.gamma_multiply(0.75), INK, passed.max(hover * 0.5));
+        pn.painter.line_segment([c + d * (rad * 1.12), c + d * (rad * 1.32)], Stroke::new(1.6 * pn.s, tick));
+    }
+    // shadow cast on the panel
+    for (k, a) in [(1.10, 60u8), (1.20, 30), (1.32, 14)] {
+        pn.painter.circle_filled(c + Vec2::new(0.0, rad * 0.10), rad * k, Color32::from_black_alpha(a));
     }
     pn.painter.circle_filled(c, rad, Color32::from_rgb(10, 10, 10));
     // knurled skirt
     for i in 0..24 {
         let d = Vec2::angled(i as f32 / 24.0 * std::f32::consts::TAU);
-        pn.painter.line_segment([c + d * (rad * 0.78), c + d * (rad * 0.98)], Stroke::new(1.0 * pn.s, Color32::from_rgb(45, 45, 45)));
+        let lightness = 38.0 + 22.0 * (-d.y).max(0.0);
+        pn.painter.line_segment([c + d * (rad * 0.78), c + d * (rad * 0.98)], Stroke::new(1.0 * pn.s, Color32::from_gray(lightness as u8)));
     }
-    let cap_c = if resp.hovered() || resp.dragged() { cap.linear_multiply(1.08) } else { cap };
+    pn.painter.circle_stroke(c, rad, Stroke::new(1.0 * pn.s, white((10.0 + 26.0 * hover) as u8)));
+    let cap_c = mix(cap, cap.linear_multiply(1.12), hover);
+    pn.painter.circle_filled(c + Vec2::new(0.0, rad * 0.05), rad * 0.64, Color32::from_black_alpha(90));
     pn.painter.circle_filled(c, rad * 0.62, cap_c);
-    let d = Vec2::angled(start + sweep * *value);
-    pn.painter.line_segment([c + d * (rad * 0.15), c + d * (rad * 0.6)], Stroke::new(2.6 * pn.s, BLACK));
+    // light from above on the cap
+    // a soft highlight, built from many faint rings so it has no visible steps
+    for i in 0..12 {
+        let k = 0.52 - i as f32 * 0.036;
+        pn.painter.circle_filled(c - Vec2::new(rad * 0.10, rad * 0.16), rad * k, white(3));
+    }
+    pn.painter.circle_stroke(c, rad * 0.62, Stroke::new(0.8 * pn.s, Color32::from_black_alpha(70)));
+    let d = Vec2::angled(start + sweep * shown);
+    let (a, b) = (c + d * (rad * 0.15), c + d * (rad * 0.6));
+    let w = 2.6 * pn.s;
+    pn.painter.line_segment([a, b], Stroke::new(w, BLACK));
+    pn.painter.circle_filled(a, w * 0.5, BLACK);
+    pn.painter.circle_filled(b, w * 0.5, BLACK);
+    if resp.hovered() || resp.dragged() {
+        ctx.set_cursor_icon(if resp.dragged() { egui::CursorIcon::ResizeVertical } else { egui::CursorIcon::Grab });
+    }
     if resp.hovered() || resp.dragged() {
         resp.clone().on_hover_text(format!("{tip}: {}", readout(tip, *value)));
     }
@@ -492,6 +629,10 @@ pub fn draw_in(ui: &mut egui::Ui, engine: &Arc<Mutex<Engine>>, view: &mut View, 
         let flip = if song.options.flip_scroll { -1.0 } else { 1.0 };
         let pn = Pane { o, s, painter, flip };
         pn.fill(0.0, top_cut, 1600.0, units_h, 6.0, BODY);
+        let body = pn.r(0.0, top_cut, 1600.0, units_h);
+        let mid = Pos2::new(body.max.x, body.min.y + body.height() * 0.5);
+        pn.gradient(Rect::from_min_max(body.min, mid), white(9), Color32::TRANSPARENT);
+        pn.gradient(Rect::from_min_max(Pos2::new(body.min.x, mid.y), body.max), Color32::TRANSPARENT, Color32::from_black_alpha(30));
 
         top_section(ui, &pn, &mut song, &snap, view, host, &mut actions);
         if view.edit_open {
@@ -552,14 +693,18 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
     for (x, y) in [(48.0, 35.0), (292.0, 35.0), (775.0, 35.0), (1390.0, 35.0), (1550.0, 35.0), (48.0, 322.0), (780.0, 520.0), (1325.0, 520.0)] {
         pn.screw(x, y);
     }
-    pn.line((46.0, 130.0), (1552.0, 130.0), 3.0, LINE);
-    pn.line((46.0, 612.0), (1552.0, 612.0), 3.0, LINE);
+    for (a, b, w) in [((46.0, 130.0), (1552.0, 130.0), 3.0), ((46.0, 612.0), (1552.0, 612.0), 3.0)] {
+        pn.line((a.0, a.1 + 1.5), (b.0, b.1 + 1.5), w, Color32::from_black_alpha(60));
+        pn.line(a, b, w, LINE);
+    }
     pn.line((458.0, 137.0), (458.0, 605.0), 2.0, LINE);
     // own wordmark (top right)
     pn.text(1370.0, 98.0, Align2::RIGHT_CENTER, "LINUX-8080", 52.0, WORDMARK);
 
     // ---- display box: LIST / PATTERN / KIT ----
-    pn.fill(46.0, 141.0, 404.0, 147.0, 4.0, GREY_BOX);
+    pn.shadow(pn.r(46.0, 141.0, 404.0, 147.0), 6.0, 3.0);
+    pn.fill(46.0, 141.0, 404.0, 147.0, 6.0, GREY_BOX);
+    pn.sheen(pn.r(46.0, 141.0, 404.0, 147.0), 6.0, 0.6);
     let list_btn = hw_button(ui, pn, "list", 57.0, 146.0, 55.0, 20.0, None, "").on_hover_text("Memory list: patterns and kits");
     let list_lbl = ui.interact(pn.r(52.0, 167.0, 66.0, 20.0), ui.id().with("listlbl"), Sense::click());
     pn.text(85.0, 177.0, Align2::CENTER_CENTER, "LIST", 16.0, BLACK);
@@ -569,15 +714,16 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
     }
     let lcd = Color32::from_rgb(8, 8, 8);
     let lcd_text = LCD_TEXT;
-    pn.fill(128.0, 145.0, 249.0, 40.0, 4.0, lcd);
+    let _ = lcd;
+    pn.lcd(128.0, 145.0, 249.0, 40.0);
     // TEMPO (BPM): ◀ ▶ (Shift: 0.1), drag or scroll the display, double-click to type, TAP.
     // Inside a DAW with "Position Lock to DAW" on, the DAW's tempo rules and is shown instead.
     let follows_daw = matches!(host, Host::Plugin) && song.daw_lock;
     if let Some(k) = &snap.learn {
-        pn.text(140.0, 165.0, Align2::LEFT_CENTER, format!("MIDI LEARN  {k}"), 17.0, lcd_text);
+        pn.lcd_text(140.0, 165.0, format!("MIDI LEARN  {k}"), 17.0, lcd_text);
     } else if follows_daw {
         let t = snap.host_tempo.map(|t| format!("DAW  {t:.1} BPM")).unwrap_or_else(|| "DAW SYNC".into());
-        pn.text(140.0, 165.0, Align2::LEFT_CENTER, t, 17.0, lcd_text);
+        pn.lcd_text(140.0, 165.0, t, 17.0, lcd_text);
     }
     let r = pn.r(128.0, 145.0, 249.0, 40.0);
     let resp = ui.interact(r, ui.id().with("tempo"), Sense::click_and_drag());
@@ -632,7 +778,7 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
                 }
             }
         } else {
-            pn.text(140.0, 165.0, Align2::LEFT_CENTER, format!("TEMPO  {:.1} BPM", song.tempo), 17.0, lcd_text);
+            pn.lcd_text(140.0, 165.0, format!("TEMPO  {:.1} BPM", song.tempo), 17.0, lcd_text);
         }
     }
     let fine = ui.input(|i| i.modifiers.shift);
@@ -663,17 +809,24 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
     // L (upper) and R (lower) bars, as in the original's display
     for (side, y) in [(0usize, 187.0), (1, 190.5)] {
         let v = snap.meter_lr[side];
-        pn.fill(100.0, y, 343.0, 3.0, 0.5, Color32::from_rgb(90, 90, 90));
+        pn.fill(100.0, y, 343.0, 3.0, 1.5, Color32::from_rgb(90, 90, 90));
         let m = (v.max(1e-4).log10() * 20.0 + 48.0).clamp(0.0, 48.0) / 48.0;
-        pn.fill(100.0, y, 343.0 * m, 3.0, 0.5, if v > 0.95 { LED_ON } else { Color32::from_rgb(180, 60, 50) });
+        // rises at once, falls back gently
+        let id = ui.id().with(("meter", side));
+        let held = ui.ctx().data_mut(|d| {
+            let h = d.get_temp_mut_or(id, 0.0f32);
+            *h = if m > *h { m } else { *h + (m - *h) * 0.12 };
+            *h
+        });
+        pn.fill(100.0, y, 343.0 * held, 3.0, 1.5, if v > 0.95 { LED_ON } else { Color32::from_rgb(180, 60, 50) });
     }
 
     pn.text(86.0, 219.0, Align2::CENTER_CENTER, "PATTERN", 16.0, BLACK);
-    pn.fill(128.0, 199.0, 249.0, 40.0, 4.0, lcd);
+    pn.lcd(128.0, 199.0, 249.0, 40.0);
     let pi = snap.queued_pattern.unwrap_or(song.pattern);
     let blink = (ui.input(|i| i.time) * 4.0) as i64 % 2 == 0;
     if snap.queued_pattern.is_none() || blink {
-        pn.text(140.0, 219.0, Align2::LEFT_CENTER, format!("{:02} {}", pi + 1, song.patterns[pi].name), 17.0, lcd_text);
+        pn.lcd_text(140.0, 219.0, format!("{:02} {}", pi + 1, song.patterns[pi].name), 17.0, lcd_text);
     }
     let pd = ui.interact(pn.r(46.0, 199.0, 331.0, 40.0), ui.id().with("pdisp"), Sense::click()).on_hover_text("Click to open the pattern list");
     if pd.clicked() {
@@ -688,8 +841,8 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
         actions.push(Action::SelectPattern((pi + 1) % PATTERNS));
     }
     pn.text(86.0, 263.0, Align2::CENTER_CENTER, "KIT", 16.0, BLACK);
-    pn.fill(128.0, 244.0, 249.0, 40.0, 4.0, lcd);
-    pn.text(140.0, 264.0, Align2::LEFT_CENTER, format!("{:02} {}", song.kit_index + 1, song.kit.name), 17.0, lcd_text);
+    pn.lcd(128.0, 244.0, 249.0, 40.0);
+    pn.lcd_text(140.0, 264.0, format!("{:02} {}", song.kit_index + 1, song.kit.name), 17.0, lcd_text);
     let kd = ui.interact(pn.r(46.0, 244.0, 331.0, 40.0), ui.id().with("kdisp"), Sense::click()).on_hover_text("Click to open the kit list");
     if kd.clicked() {
         view.popup = Some(Popup::List);
@@ -710,7 +863,9 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
         let d = Vec2::angled(a);
         pn.painter.text(pn.p(153.0, 493.0) + d * 88.0 * pn.s, Align2::CENTER_CENTER, i.to_string(), FontId::proportional(12.0 * pn.s), INK);
     }
+    pn.painter.circle_filled(pn.p(153.0, 495.0), 82.0 * pn.s, Color32::from_black_alpha(60));
     pn.painter.circle_filled(pn.p(153.0, 493.0), 80.0 * pn.s, Color32::from_rgb(160, 162, 162));
+    pn.painter.circle_stroke(pn.p(153.0, 493.0), 79.0 * pn.s, Stroke::new(1.5 * pn.s, white(50)));
     pn.painter.circle_filled(pn.p(153.0, 493.0), 74.0 * pn.s, Color32::from_rgb(28, 28, 28));
     let mut vol = song.volume;
     let r = knob(ui, pn, "vol", 153.0, 493.0, 64.0, Color32::from_rgb(38, 38, 38), &mut vol, 0.7, "Volume");
@@ -726,7 +881,10 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
         let lp = ic + d * 64.0 * pn.s;
         let r = Rect::from_center_size(lp, Vec2::new(30.0, 15.0) * pn.s);
         let resp = ui.interact(r, ui.id().with(("isel", t)), Sense::click());
-        pn.painter.rect_filled(r, 2.0 * pn.s, if view.inst_select == t { CAP } else { PLATE });
+        let on = ui.ctx().animate_bool_with_time(ui.id().with(("isel-on", t)), view.inst_select == t, FADE);
+        let hv = ui.ctx().animate_bool_with_time(ui.id().with(("isel-hv", t)), resp.hovered(), FADE);
+        pn.painter.rect_filled(r.translate(Vec2::new(0.0, 1.0 * pn.s)), 3.0 * pn.s, Color32::from_black_alpha(70));
+        pn.painter.rect_filled(r, 3.0 * pn.s, mix(mix(PLATE, Color32::WHITE, hv * 0.3), CAP, on));
         pn.painter.text(r.center(), Align2::CENTER_CENTER, CODES[t], FontId::proportional(11.0 * pn.s), BLACK);
         pn.painter.text(ic + d * 43.0 * pn.s, Align2::CENTER_CENTER, (t + 1).to_string(), FontId::proportional(10.0 * pn.s), CAP);
         if resp.clicked() {
@@ -745,7 +903,9 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
         let d = Vec2::angled(i as f32 / 18.0 * std::f32::consts::TAU);
         pn.painter.circle_filled(ic + d * r * 0.7, 2.0 * pn.s, Color32::from_rgb(55, 55, 55));
     }
-    let a = std::f32::consts::PI * (0.5 + 0.12) + view.inst_select as f32 / 10.0 * std::f32::consts::PI * 1.76;
+    let shown = ui.ctx().animate_value_with_time(ui.id().with("isel-anim"), view.inst_select as f32, 0.12);
+    let a = std::f32::consts::PI * (0.5 + 0.12) + shown / 10.0 * std::f32::consts::PI * 1.76;
+    pn.painter.circle_stroke(ic, r, Stroke::new(1.0 * pn.s, white(24)));
     pn.painter.line_segment([ic + Vec2::angled(a) * r * 0.5, ic + Vec2::angled(a) * r * 1.05], Stroke::new(3.0 * pn.s, INK));
 
     // ---- SHUFFLE ----
@@ -792,7 +952,7 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
             }
             // light that flashes when the instrument sounds
             let lv = snap.lights[t];
-            pn.painter.circle_filled(pn.p(x0 + 10.0, 142.0), 3.5 * pn.s, if lv > 0.15 { LED_ON } else { LED_OFF });
+            pn.led(pn.p(x0 + 10.0, 142.0), 3.5, ((lv - 0.05) / 0.4).clamp(0.0, 1.0), LED_ON, LED_OFF);
             // alternative-sound switches
             let alt: Option<(&str, bool)> = match t {
                 2 => Some(("LOWCONGA", song.kit.conga[0])),
@@ -804,13 +964,17 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
             };
             // PANEL view shows only GAIN / PAN / TUNE; the switches would sit on the TUNE knobs
             if let (Some((label, on)), false) = (alt, view.panel_view) {
-                pn.fill(x0 + 5.0, 379.0, 81.0, 21.0, 2.0, PLATE);
+                pn.fill(x0 + 5.0, 380.0, 81.0, 21.0, 3.0, Color32::from_black_alpha(60));
+                pn.fill(x0 + 5.0, 379.0, 81.0, 21.0, 3.0, PLATE);
                 pn.text(cx, 389.5, Align2::CENTER_CENTER, label, 13.0, BLACK);
                 let sw = pn.r(cx - 11.0, 412.0, 22.0, 52.0);
                 let resp = ui.interact(sw, ui.id().with(("sw", t)), Sense::click()).on_hover_text("Switch between the two sounds");
-                pn.painter.rect_filled(sw, 2.0 * pn.s, Color32::from_rgb(6, 6, 6));
-                let ky = if on { 414.0 } else { 438.0 };
-                pn.fill(cx - 8.0, ky, 16.0, 24.0, 2.0, Color32::from_rgb(70, 70, 70));
+                pn.painter.rect_filled(sw, 3.0 * pn.s, Color32::from_rgb(6, 6, 6));
+                let k = ui.ctx().animate_bool_with_time(ui.id().with(("sw-anim", t)), on, 0.1);
+                let ky = 438.0 - 24.0 * k;
+                let lever = pn.r(cx - 8.0, ky, 16.0, 24.0);
+                pn.painter.rect_filled(lever, 3.0 * pn.s, if resp.hovered() { Color32::from_rgb(86, 86, 88) } else { Color32::from_rgb(70, 70, 72) });
+                pn.sheen(lever, 3.0, 1.0);
                 if resp.clicked() {
                     match t {
                         2..=4 => song.kit.conga[t - 2] = !on,
@@ -821,7 +985,8 @@ fn top_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view:
             }
         }
         // name plate
-        pn.fill(x0 + 4.0, 480.0, 83.0, 21.0, 2.0, PLATE);
+        pn.fill(x0 + 4.0, 481.0, 83.0, 21.0, 3.0, Color32::from_black_alpha(60));
+        pn.fill(x0 + 4.0, 480.0, 83.0, 21.0, 3.0, PLATE);
         let name = match t {
             ACCENT => "ACCENT",
             _ => long_name(&song.kit, t),
@@ -854,8 +1019,8 @@ fn bottom_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, vi
         pn.screw(x, y);
     }
     // OPTION / HELP / ABOUT / PANEL
-    pn.fill(46.0, 683.0, 252.0, 22.0, 2.0, GREY_BOX);
-    pn.fill(310.0, 683.0, 70.0, 22.0, 2.0, GREY_BOX);
+    pn.fill(46.0, 683.0, 252.0, 22.0, 4.0, GREY_BOX);
+    pn.fill(310.0, 683.0, 70.0, 22.0, 4.0, GREY_BOX);
     let labels = [("OPTION", 84.0), ("HELP", 171.0), ("ABOUT", 257.0), ("PANEL", 345.0)];
     for (i, (l, x)) in labels.iter().enumerate() {
         pn.text(*x, 694.0, Align2::CENTER_CENTER, *l, 16.0, BLACK);
@@ -907,7 +1072,9 @@ fn bottom_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, vi
         }
     }
     // START/STOP + EDIT
-    pn.fill(46.0, 813.0, 349.0, 73.0, 3.0, GREY_BOX);
+    pn.shadow(pn.r(46.0, 813.0, 349.0, 73.0), 6.0, 3.0);
+    pn.fill(46.0, 813.0, 349.0, 73.0, 6.0, GREY_BOX);
+    pn.sheen(pn.r(46.0, 813.0, 349.0, 73.0), 6.0, 0.6);
     pn.fill(395.0, 860.0, 1157.0, 26.0, 0.0, GREY_DARK);
     let lit = if snap.playing { Some(Color32::from_rgb(245, 245, 245)) } else { None };
     if hw_button(ui, pn, "start", 145.0, 823.0, 142.0, 56.0, lit, "START / STOP").on_hover_text("Space").clicked() {
@@ -926,8 +1093,8 @@ fn bottom_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, vi
         let seg_w = 1134.0 / *segs as f32;
         for sgi in 0..*segs {
             let x = 418.0 + sgi as f32 * seg_w;
-            let active = pat.scale == *sc;
-            pn.fill(x, y, seg_w - 6.0, 20.0, 3.0, if active { Color32::from_rgb(230, 232, 232) } else { GREY_DARK });
+            let active = ui.ctx().animate_bool_with_time(ui.id().with(("scale-row", ri)), pat.scale == *sc, FADE);
+            pn.fill(x, y, seg_w - 6.0, 20.0, 4.0, mix(GREY_DARK, Color32::from_rgb(232, 234, 234), active));
             if sgi == 0 {
                 pn.text(x + 12.0, y + 10.0, Align2::LEFT_CENTER, sc.label(), 13.0, BLACK);
             }
@@ -945,11 +1112,16 @@ fn bottom_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, vi
         pn.text(x + 27.0, 748.0, Align2::CENTER_CENTER, (i + 1).to_string(), 16.0, INK);
         let rect = pn.r(x, 762.0, 55.0, 90.0);
         let resp = ui.interact(rect, ui.id().with(("pad", i)), Sense::click());
-        pn.painter.rect_filled(rect.expand(2.0 * pn.s), 4.0 * pn.s, Color32::from_rgb(6, 6, 6));
+        let press = ui.ctx().animate_bool_with_time(ui.id().with(("pad-press", i)), resp.is_pointer_button_down_on(), 0.05);
+        let hv = ui.ctx().animate_bool_with_time(ui.id().with(("pad-hv", i)), resp.hovered(), FADE);
+        pn.shadow(rect, 4.0, 4.0 * (1.0 - press * 0.7));
+        pn.painter.rect_filled(rect.expand(2.0 * pn.s), 5.0 * pn.s, Color32::from_rgb(6, 6, 6));
         let col = PAD_COLORS[i / 4];
-        let col = if resp.is_pointer_button_down_on() { col.linear_multiply(0.8) } else { col };
-        pn.painter.rect_filled(rect, 3.0 * pn.s, col);
-        pn.fill(x, 792.0, 55.0, 2.0, 0.0, col.linear_multiply(0.75));
+        let col = mix(mix(col, Color32::WHITE, hv * 0.10), col.linear_multiply(0.8), press);
+        let face = rect.translate(Vec2::new(0.0, press * 1.5 * pn.s));
+        pn.painter.rect_filled(face, 4.0 * pn.s, col);
+        pn.painter.rect_filled(Rect::from_min_size(Pos2::new(face.min.x, face.min.y + 30.0 * pn.s), Vec2::new(face.width(), 2.0 * pn.s)), 0.0, col.linear_multiply(0.75));
+        pn.sheen(face, 4.0, 1.0 - press * 0.5);
         // LED: while playing, shows the steps of the selected instrument (and the running step)
         let (v, now) = snap.now[t];
         let led_on = if snap.playing {
@@ -958,8 +1130,10 @@ fn bottom_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, vi
         } else {
             i < INSTS && snap.lights[i] > 0.15
         };
-        pn.painter.circle_filled(pn.p(x + 27.5, 776.0), 6.0 * pn.s, Color32::from_rgb(20, 20, 20));
-        pn.painter.circle_filled(pn.p(x + 27.5, 776.0), 4.5 * pn.s, if led_on { LED_ON } else { LED_OFF });
+        let glow = ui.ctx().animate_bool_with_time(ui.id().with(("pad-led", i)), led_on, 0.06);
+        let lc = pn.p(x + 27.5, 776.0 + press * 1.5);
+        pn.painter.circle_filled(lc, 6.0 * pn.s, Color32::from_rgb(20, 20, 20));
+        pn.led(lc, 4.5, glow, LED_ON, LED_OFF);
         if i < INSTS {
             pn.text(x + 27.0, 874.0, Align2::CENTER_CENTER, CODES[i], 16.0, BLACK);
             if resp.clicked() {
@@ -1350,6 +1524,9 @@ fn edit_section(ui: &mut egui::Ui, pn: &Pane, song: &mut Song, snap: &Snap, view
             };
             pn.painter.rect_filled(rect.expand(1.5 * pn.s), 4.0 * pn.s, Color32::from_rgb(4, 4, 4));
             pn.painter.rect_filled(rect, 3.0 * pn.s, fill);
+            if st.on && !beyond {
+                pn.sheen(rect, 3.0, 0.8);
+            }
             if st.on && st.flam {
                 pn.fill(x + 3.0, y + 19.0, cell_w - 6.0, 5.0, 1.0, STEP_3);
             }
@@ -1512,7 +1689,7 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
                     row(ui, "Age", |ui| {
                         ui.spacing_mut().slider_width = 110.0;
                         ui.add(egui::Slider::new(&mut song.options.age, 0.0..=1.0).show_value(false))
-                            .on_hover_text("Worn parts: tuning and decay off by a little, slow drift, a supply that dips on loud hits. Fully left = as built");
+                            .on_hover_text("Worn parts: tuning and decay off by a little, slow drift, dried-out supply capacitors. Fully left = as built");
                         ui.add_enabled_ui(song.options.age > 0.0, |ui| {
                             if ui.button("Another Machine").on_hover_text("A different set of worn parts").clicked() {
                                 song.options.unit = (song.options.unit + 1) % 1000;

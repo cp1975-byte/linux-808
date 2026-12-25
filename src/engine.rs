@@ -851,6 +851,7 @@ pub struct Engine {
     /// The six oscillators cymbal, hats and cowbell share. They never stop.
     metal: Metal,
     wear: Wear,
+    supply: Supply,
     /// ACCENT trigger: its sound, the wait (samples) of the next pulse, and the time left on a sent note.
     trig: Trig,
     trig_wait: Option<f64>,
@@ -859,20 +860,17 @@ pub struct Engine {
     pub trig_events: Vec<(u32, u8, bool)>,
 }
 
-/// Ageing. Nothing here is measured: it is a plausible picture of worn parts, warm-up and a weak
-/// power supply, scaled by the Age setting. At 0 it does nothing.
+/// Ageing. Nothing here is measured: it is a plausible picture of worn parts and warm-up, scaled by
+/// the Age setting. At 0 it does nothing.
 struct Wear {
     /// Slow drift with temperature, about −1..1.
     warm: f32,
     rng: u32,
-    /// How far the supply has dropped, and the smoothed value the voices see.
-    load: f32,
-    sag: f32,
 }
 
 impl Wear {
     fn new() -> Self {
-        Self { warm: 0.0, rng: 0x2F6E_2B1, load: 0.0, sag: 0.0 }
+        Self { warm: 0.0, rng: 0x2F6E_2B1 }
     }
     /// A fixed error −1..1 for one part of one machine; small errors are more common than large ones.
     fn part(unit: u32, part: u32) -> f32 {
@@ -895,6 +893,64 @@ impl Wear {
         let r = self.rng as f32 / u32::MAX as f32 * 2.0 - 1.0;
         self.warm += -self.warm * (dt / 30.0).min(1.0) + r * (dt / 30.0).sqrt() * 0.9;
         self.warm = self.warm.clamp(-1.5, 1.5);
+    }
+}
+
+/// The ±15 V supply every voice shares (service notes p.13): transformer, bridge D2, filter
+/// capacitors C12/C13 (1000 µF), then the TA7179P tracking regulator with pass transistors Q1/Q2.
+/// All voices draw from it, so they act on each other through it. In a healthy machine the
+/// regulator holds the rail within millivolts (5 mV from 0 to 50 mA, 75 dB ripple rejection, p.2).
+/// Filter capacitors dry out with age: the ripple grows, and once its troughs reach the regulator's
+/// minimum input the rail follows them, so loud hits come out with a buzz at twice the mains rate.
+struct Supply {
+    /// Voltage on the filter capacitor.
+    vin: f32,
+    /// Mains phase, 0..1.
+    phase: f32,
+    /// Current drawn in the last frame, A.
+    load: f32,
+    /// Rail now / rail at rest.
+    gain: f32,
+}
+
+impl Supply {
+    const RAIL: f32 = 15.0;
+    /// TA7179P load regulation: 5 mV over 0–50 mA.
+    const R_OUT: f32 = 0.005 / 0.05;
+    /// TA7179P ripple rejection, 75 dB.
+    const PSRR: f32 = 1.778e-4;
+    /// TA7179P input range starts at 18 V for a 15 V output.
+    const HEADROOM: f32 = 3.0;
+    /// Transformer: 23 V DC at 0.15 A from the bridge into the 1000 µF capacitor.
+    const V_DC: f32 = 23.0;
+    const I_RATED: f32 = 0.15;
+    const C: f32 = 1000e-6;
+    /// 220/240 V boards (PS3116-054); a 100/117 V machine would run at 60 Hz.
+    const MAINS: f32 = 50.0;
+    /// Idle draw of each ±15 V rail. Estimated, in line with the 8 W the machine takes (p.1) once the
+    /// +5 V side (CPU, LEDs) and the transformer's losses are taken off.
+    const I_IDLE: f32 = 0.06;
+    /// Extra draw per unit of voice output. The voices' op-amps drive their output jacks (p.14,
+    /// DC SUPPLY: low-impedance loads draw large currents) through 1 kΩ (p.1), about 5 V at the peak
+    /// (amplitude table, p.14); the load is taken as a 10 kΩ line input (estimated).
+    const I_VOICE: f32 = 5.0 / (1e3 + 10e3);
+
+    fn new() -> Self {
+        Self { vin: Self::peak(), phase: 0.0, load: Self::I_IDLE, gain: 1.0 }
+    }
+    /// Crest of the rectified wave: 23 V is the average at 0.15 A, half the ripple below the crest.
+    fn peak() -> f32 {
+        Self::V_DC + Self::I_RATED / (4.0 * Self::MAINS * Self::C)
+    }
+    /// One frame; `cap` is the capacitors' remaining fraction, `load` the current drawn (A).
+    fn step(&mut self, dt: f32, cap: f32, load: f32) {
+        self.phase = (self.phase + Self::MAINS * dt).fract();
+        let crest = Self::peak() * (std::f32::consts::TAU * self.phase).sin().abs();
+        self.vin = (self.vin - load * dt / (Self::C * cap)).max(crest);
+        let rest = Self::RAIL - Self::I_IDLE * Self::R_OUT;
+        let reg = Self::RAIL - load * Self::R_OUT + (self.vin - Self::V_DC) * Self::PSRR;
+        self.gain = reg.min(self.vin - Self::HEADROOM) / rest;
+        self.load = load;
     }
 }
 
@@ -931,6 +987,7 @@ impl Engine {
             half: [(0.0, 0.0); INSTS],
             metal: Metal::new(),
             wear: Wear::new(),
+            supply: Supply::new(),
             trig: Trig::new(sr),
             trig_wait: None,
             trig_note: None,
@@ -1087,9 +1144,6 @@ impl Engine {
             v.jitter = 1.0 + 3.0 * age;
             p.decay = (p.decay + age * 0.12 * part(1)).clamp(0.0, 1.0);
             p.tone = (p.tone + age * 0.10 * part(2)).clamp(0.0, 1.0);
-            // a loud hit pulls the supply down for a moment, the bass drum most of all
-            let pull = if INSTRUMENTS[idx] == Inst::Bd { 0.06 } else { 0.015 };
-            self.wear.load = (self.wear.load + age * pull * p.level * p.level * if accent { 1.6 } else { 1.0 }).min(0.12);
         }
         let acc = if accent { self.song.kit.accent } else { 0.0 };
         self.voices[idx].trigger(p, alt, vel, acc);
@@ -1242,13 +1296,13 @@ impl Engine {
         let age = self.song.options.age.clamp(0.0, 1.0);
         if age > 0.0 {
             self.wear.drift(n as f32 / self.sr);
-        } else {
-            self.wear.load = 0.0;
         }
+        // dried-out filter capacitors: down to about a tenth at full Age
+        let cap = 1.0 - 0.9 * age * (0.85 + 0.15 * Wear::part(self.song.options.unit, 200));
+        let dt = 1.0 / self.sr;
         for i in 0..6 {
             self.metal.detune[i] = 1.0 + age * (0.04 * Wear::part(self.song.options.unit, 100 + i as u32) + 0.006 * self.wear.warm);
         }
-        let (sag_in, sag_back) = (1.0 - (-1.0 / (0.004 * self.sr)).exp(), (-1.0 / (0.12 * self.sr)).exp());
         let soloed = self.song.solo.iter().any(|s| *s);
         self.trig_events.clear();
         for f in 0..n {
@@ -1270,7 +1324,9 @@ impl Engine {
                     self.k += 1;
                     self.samples_to_next += self.step_samples();
                 }
-                self.samples_to_next -= 1.0;
+                // Ripple on the supply makes the TEMPO clock unstable (p.14, DC SUPPLY); taken here
+                // as the clock speed following the rail one to one (estimated).
+                self.samples_to_next -= self.supply.gain as f64;
             }
             // ---- delayed hits ----
             let mut i = 0;
@@ -1325,9 +1381,8 @@ impl Engine {
                 r += tick;
             }
             let bus = self.metal.next(self.sr);
-            self.wear.load *= sag_back;
-            self.wear.sag += (self.wear.load - self.wear.sag) * sag_in;
-            let supply = 1.0 - self.wear.sag;
+            let supply = self.supply.gain;
+            let mut draw = Supply::I_IDLE;
             let even = self.rate_div == 1 || f % 2 == 0;
             for (idx, v) in self.voices.iter_mut().enumerate() {
                 let s = if self.rate_div == 1 || full_rate(v.inst) {
@@ -1344,6 +1399,7 @@ impl Engine {
                         h.1
                     }
                 };
+                draw += s.abs() * Supply::I_VOICE;
                 let s = if drive[idx] > 1.0 {
                     let c = DRIVE_CEIL[idx];
                     c * (s * drive[idx] / c).tanh()
@@ -1363,6 +1419,7 @@ impl Engine {
                 l += s * gl[idx];
                 r += s * gr[idx];
             }
+            self.supply.step(dt, cap, draw);
             let l = soft_limit(l * volume);
             let r = soft_limit(r * volume);
             peak = peak.max(l.abs()).max(r.abs());
@@ -1385,6 +1442,31 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Lowest rail over one second with a steady draw, as a fraction of the rail at rest.
+    fn lowest_rail(cap: f32, load: f32) -> f32 {
+        let mut sup = Supply::new();
+        let mut low = f32::MAX;
+        for i in 0..48_000 {
+            sup.step(1.0 / 48_000.0, cap, load);
+            if i > 4_800 {
+                low = low.min(sup.gain);
+            }
+        }
+        low
+    }
+
+    #[test]
+    fn supply_holds_unless_dried_out_and_overloaded() {
+        // all eleven voices at full output into line inputs: about 5 mA more
+        let loud = Supply::I_IDLE + 11.0 * Supply::I_VOICE;
+        assert!(lowest_rail(1.0, loud) > 0.999);
+        // capacitors dried to a tenth still hold with line inputs
+        assert!(lowest_rail(0.1, loud) > 0.999);
+        // ... but not with low-impedance loads on the jacks (p.14 warns of these)
+        let heavy = lowest_rail(0.1, Supply::I_IDLE + 0.02);
+        assert!(heavy < 0.99 && heavy > 0.7, "{heavy}");
+    }
 
     #[test]
     fn every_sound_makes_noise_and_stays_clean() {
