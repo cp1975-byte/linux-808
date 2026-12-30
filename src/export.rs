@@ -6,10 +6,17 @@ use crate::engine::{Engine, Kit, Pattern, Song, ACCENT, INSTS, NOTE_OUT, SHUFFLE
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+/// The person's own folder: $HOME, or %USERPROFILE% on Windows (where HOME, if set at all, belongs
+/// to some other tool).
+fn user_dir() -> PathBuf {
+    let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var_os(var).map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
+}
+
 /// ~/LINUX-8080 (created when needed). Before the rename it was ~/LINUX-808: if only that one
 /// exists, it is renamed, so saved banks and exports stay where the program looks.
 pub fn home_dir() -> PathBuf {
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let home = user_dir();
     let dir = home.join("LINUX-8080");
     let old = home.join("LINUX-808");
     if !dir.exists() && old.is_dir() && std::fs::rename(&old, &dir).is_err() {
@@ -233,7 +240,7 @@ pub fn export_pattern(song: &Song, vars: &[usize], tempo: f32, audio: bool) -> R
 /// Open a folder in the file manager.
 pub fn open_folder(dir: &std::path::Path) {
     let _ = std::fs::create_dir_all(dir);
-    let _ = std::process::Command::new("xdg-open").arg(dir).spawn();
+    let _ = std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" }).arg(dir).spawn();
 }
 
 /// A bank file: all patterns and kits.
@@ -324,8 +331,117 @@ pub fn list_original_bank_files() -> Vec<PathBuf> {
     v
 }
 
+/// The Windows file chooser (GetOpenFileNameW / GetSaveFileNameW).
+/// Blocks until the person chooses, so call it from a thread. None = cancelled.
+#[cfg(windows)]
+pub fn pick_file(save: bool, suggested: &str) -> Result<Option<PathBuf>, String> {
+    use std::ffi::{c_void, OsStr, OsString};
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+
+    /// OPENFILENAMEW
+    #[repr(C)]
+    struct OpenFileName {
+        size: u32,
+        owner: *mut c_void,
+        instance: *mut c_void,
+        filter: *const u16,
+        custom_filter: *mut u16,
+        max_custom_filter: u32,
+        filter_index: u32,
+        file: *mut u16,
+        max_file: u32,
+        file_title: *mut u16,
+        max_file_title: u32,
+        initial_dir: *const u16,
+        title: *const u16,
+        flags: u32,
+        file_offset: u16,
+        file_extension: u16,
+        def_ext: *const u16,
+        cust_data: isize,
+        hook: *mut c_void,
+        template_name: *const u16,
+        reserved: *mut c_void,
+        reserved2: u32,
+        flags_ex: u32,
+    }
+    #[link(name = "comdlg32")]
+    extern "system" {
+        fn GetOpenFileNameW(ofn: *mut OpenFileName) -> i32;
+        fn GetSaveFileNameW(ofn: *mut OpenFileName) -> i32;
+        fn CommDlgExtendedError() -> u32;
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetForegroundWindow() -> *mut c_void;
+    }
+    const OVERWRITE_PROMPT: u32 = 0x2;
+    const HIDE_READ_ONLY: u32 = 0x4;
+    const NO_CHANGE_DIR: u32 = 0x8;
+    const PATH_MUST_EXIST: u32 = 0x800;
+    const FILE_MUST_EXIST: u32 = 0x1000;
+    const EXPLORER: u32 = 0x80000;
+
+    let wide = |s: &OsStr| -> Vec<u16> { s.encode_wide().chain([0]).collect() };
+    let start = bank_dir();
+    let _ = std::fs::create_dir_all(&start);
+    let dir = wide(start.as_os_str());
+    let title = wide(OsStr::new(if save { "Export bank" } else { "Import a bank file" }));
+    // pairs of text and pattern, each ended by a 0; `wide` adds the last one
+    let filter = wide(OsStr::new(if save {
+        "Bank files (*.l808bank)\0*.l808bank\0"
+    } else {
+        "Bank files (*.bin, *.l808bank)\0*.bin;*.l808bank\0All files\0*.*\0"
+    }));
+    let ext = wide(OsStr::new(BANK_EXT));
+    let mut file = vec![0u16; 4096];
+    if save {
+        for (to, from) in file[..4095].iter_mut().zip(OsStr::new(suggested).encode_wide()) {
+            *to = from;
+        }
+    }
+    let checks = if save { OVERWRITE_PROMPT } else { FILE_MUST_EXIST };
+    let mut ofn = OpenFileName {
+        size: std::mem::size_of::<OpenFileName>() as u32,
+        // the DAW's window, so the chooser opens in front of it
+        owner: unsafe { GetForegroundWindow() },
+        instance: std::ptr::null_mut(),
+        filter: filter.as_ptr(),
+        custom_filter: std::ptr::null_mut(),
+        max_custom_filter: 0,
+        filter_index: 1,
+        file: file.as_mut_ptr(),
+        max_file: file.len() as u32,
+        file_title: std::ptr::null_mut(),
+        max_file_title: 0,
+        initial_dir: dir.as_ptr(),
+        title: title.as_ptr(),
+        flags: EXPLORER | NO_CHANGE_DIR | HIDE_READ_ONLY | PATH_MUST_EXIST | checks,
+        file_offset: 0,
+        file_extension: 0,
+        def_ext: ext.as_ptr(),
+        cust_data: 0,
+        hook: std::ptr::null_mut(),
+        template_name: std::ptr::null(),
+        reserved: std::ptr::null_mut(),
+        reserved2: 0,
+        flags_ex: 0,
+    };
+    let chosen = unsafe { if save { GetSaveFileNameW(&mut ofn) } else { GetOpenFileNameW(&mut ofn) } } != 0;
+    if chosen {
+        let len = file.iter().position(|&c| c == 0).unwrap_or(file.len());
+        return Ok(Some(PathBuf::from(OsString::from_wide(&file[..len]))));
+    }
+    // 0 = the person pressed Cancel
+    match unsafe { CommDlgExtendedError() } {
+        0 => Ok(None),
+        e => Err(format!("the file chooser failed (error {e:#x})")),
+    }
+}
+
 /// The file chooser of the desktop (zenity on GNOME and most others, kdialog on KDE).
 /// Blocks until the person chooses, so call it from a thread. None = cancelled or no chooser.
+#[cfg(not(windows))]
 pub fn pick_file(save: bool, suggested: &str) -> Result<Option<PathBuf>, String> {
     let start = bank_dir();
     let _ = std::fs::create_dir_all(&start);

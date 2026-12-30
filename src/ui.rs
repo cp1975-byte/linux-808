@@ -1871,7 +1871,7 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
                 ui.label(egui::RichText::new("LINUX-8080").size(34.0).color(WORDMARK));
                 ui.label(egui::RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(GREY_BOX));
                 ui.add_space(10.0);
-                ui.label("Analog-style rhythm machine for Linux: VST3 / CLAP plug-in and stand-alone app.");
+                ui.label("Analog-style rhythm machine: VST3 / CLAP plug-in and stand-alone app.");
                 ui.label("Every sound is synthesised in real time; no samples.");
                 ui.add_space(8.0);
                 ui.weak("Free software under the GNU GPL, version 3 or later. It comes with no warranty.");

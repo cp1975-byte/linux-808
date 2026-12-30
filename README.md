@@ -1,6 +1,6 @@
 # LINUX-8080
 
-A Linux rhythm-composer plug-in (VST3 + CLAP) and stand-alone app modelled on the classic 808 drum machine:
+A rhythm-composer plug-in (VST3 + CLAP) for Linux and Windows, with a stand-alone app for Linux, modelled on the classic 808 drum machine:
 11 analog-style voices, a 16/32-step sequencer with variations A–H, AB mode, flam and sub-steps, shuffle,
 accent, accent trigger (as a click or a MIDI note), per-instrument outputs, MIDI learn, MIDI/WAV export and loadable pattern/kit banks —
 including "LA Electro", a bank of 1980s-style electro-funk grooves and kits made for LINUX-8080.
@@ -23,7 +23,16 @@ here only to describe what the software is modelled on.
 
 Click a version to open or close it.
 
-<details open><summary><b>0.10.7</b></summary>
+<details open><summary><b>0.11.0</b></summary>
+
+- **Now for Windows too.** The VST3 and CLAP plug-ins are available for 64-bit Windows, with the same sounds,
+  panel, banks and outputs as on Linux. See [Install on Windows](#install-on-windows). Bank import and export use
+  the Windows file chooser. The stand-alone app is still only for Linux.
+- On Linux nothing changes in the sound or the controls.
+
+</details>
+
+<details><summary><b>0.10.7</b></summary>
 
 - **Smoother, cleaner look.** Buttons, knobs, pads and switches now have soft shadows and light from above.
   They fade when you point at them and sink a little when pressed. Knob pointers glide to a new kit's settings,
@@ -125,7 +134,18 @@ MIDI input and sample rate in the stand-alone app; left and right level meter.
 
 </details>
 
-## Install
+## Install on Windows
+
+1. Download `LINUX-8080-*-windows-x86_64.zip` from the [Releases](../../releases/latest) page and unpack it.
+2. Copy the plug-in your DAW uses:
+   - **VST3**: the whole `LINUX-8080.vst3` folder to `C:\Program Files\Common Files\VST3\`
+   - **CLAP**: the file `LINUX-8080.clap` to `C:\Program Files\Common Files\CLAP\`
+3. Rescan plug-ins in your DAW.
+
+Needs 64-bit Windows 10 or 11 and a graphics driver with OpenGL 3.2 or newer. Your banks and exports are kept in the
+`LINUX-8080` folder inside your user folder.
+
+## Install on Linux
 
 Download the package for your distribution from the [Releases](../../releases) page and open it
 with your software installer (or use the command shown). It puts the VST3 plug-in in `/usr/lib/vst3`,
@@ -133,9 +153,9 @@ the CLAP plug-in in `/usr/lib/clap` and the stand-alone app in the menu. Then re
 
 | Distribution | File | Command |
 |---|---|---|
-| Ubuntu, Debian, Mint, Pop!_OS | `linux808_*_amd64.deb` | `sudo apt install ./linux808_*_amd64.deb` |
-| Fedora, openSUSE, RHEL | `linux808-*.x86_64.rpm` | `sudo dnf install ./linux808-*.x86_64.rpm` |
-| Arch, Manjaro, EndeavourOS | `linux808-*-x86_64.pkg.tar.zst` | `sudo pacman -U linux808-*-x86_64.pkg.tar.zst` |
+| Ubuntu, Debian, Mint, Pop!_OS | `linux8080_*_amd64.deb` | `sudo apt install ./linux8080_*_amd64.deb` |
+| Fedora, openSUSE, RHEL | `linux8080-*.x86_64.rpm` | `sudo dnf install ./linux8080-*.x86_64.rpm` |
+| Arch, Manjaro, EndeavourOS | `linux8080-*-x86_64.pkg.tar.zst` | `sudo pacman -U linux8080-*-x86_64.pkg.tar.zst` |
 | Any other | `LINUX-8080-*-linux-x86_64.tar.gz` | unpack, then `./install.sh` (just you) or `sudo ./install.sh` (everyone) |
 
 Needs a 64-bit (x86_64) system with glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40, or later).
@@ -157,6 +177,9 @@ The bundles land in `dist/`:
 - `linux808` → stand-alone app
 
 `./package.sh` makes the .deb, .rpm, Arch and .tar.gz packages in `dist/packages/`.
+
+`./package-windows.sh` makes the Windows .zip on Linux. It needs MinGW-w64 and
+`rustup target add x86_64-pc-windows-gnu`.
 
 ## Notes
 
