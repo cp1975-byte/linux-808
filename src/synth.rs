@@ -431,7 +431,7 @@ pub const ACCENT_OVER: [f32; 16] = [0.96, 1.00, 1.01, 1.00, 1.02, 1.50, 1.16, 1.
 pub const VOLT: f32 = 0.25;
 /// Peak of each voice's raw waveform at default knobs (measured by the `raw_peaks` test),
 /// so that the output matches the Vpp table.
-pub const RAW_PEAK: [f32; 16] = [0.785, 1.535, 1.044, 1.010, 0.910, 1.197, 0.384, 0.285, 0.182, 0.050, 0.230, 0.948, 0.935, 0.936, 0.985, 1.012];
+pub const RAW_PEAK: [f32; 16] = [0.753, 1.535, 1.044, 1.010, 0.910, 1.197, 0.384, 0.285, 0.182, 0.050, 0.230, 0.948, 0.935, 0.936, 0.985, 1.012];
 
 /// Peak of each voice's circuit at default knobs without accent (volts; printed by the test
 /// `circuit_peaks`), so that the circuits are as loud as the manual's Vpp table. Same order as VPP_NORMAL.
@@ -444,6 +444,9 @@ const BD_PHASE: f32 = 3.508;
 
 /// `drive` of the cowbell at full accent, as in the recording its levels were fitted to.
 const CB_ACCENT_DRIVE: f32 = 1.0 + 0.35 * (VPP_ACCENT[7] / VPP_NORMAL[7] - 1.0);
+
+/// `drive` of the bass drum at full accent, as in the recordings it was fitted to.
+const BD_ACCENT_DRIVE: f32 = 1.0 + 0.35 * (VPP_ACCENT[0] / VPP_NORMAL[0] - 1.0);
 
 /// `drive` of the cymbal at full accent, as in the recordings its levels were fitted to.
 const CY_ACCENT_DRIVE: f32 = 1.0 + 0.35 * (VPP_ACCENT[8] / VPP_NORMAL[8] - 1.0);
@@ -727,13 +730,18 @@ impl Voice {
                     * (1.0 + 0.032 * bend * env(t, 0.392) + 0.172 * env(t, 0.0337) + 0.480 * env(t, 0.00577));
                 let y = self.ring.tick(f * k, (-1.0 / (tau * sr)).exp(), sr);
                 // The transistor stage is not symmetrical: the lower half swings further.
-                let wave = y - 0.1 * y * y;
+                // The recordings are accented. Without an accent the circuit keeps nearly the same tone, so
+                // push and bending are those of the recordings at any level.
+                let soft = BD_ACCENT_DRIVE / self.drive;
+                let bent = soft;
+                let wave = y - 0.1 * bent * y * y;
                 // The trigger is heard as a short push against the ring. TONE is a one-pole low-pass on
                 // both, from a dull thump to an audible click.
                 let push = (2.515 * env(t, 0.00144) - 0.087 * env(t, 0.0121)) * (1.0 - env(t, 0.00089));
                 let a = 1.0 - (-TAU * five(p.tone, [359.0, 830.0, 1909.0, 16000.0, 20000.0]) / sr).exp();
-                self.lp += a * (wave + push * self.drive * self.drive - self.lp);
-                ((self.lp * 0.493).tanh() / 0.493, t > 0.05 && level < 1e-7)
+                self.lp += a * (wave + push * self.drive * BD_ACCENT_DRIVE - self.lp);
+                let c = 0.493 * bent;
+                ((self.lp * c).tanh() / c, t > 0.05 && level < 1e-7)
             }
             Inst::Sd => {
                 // Two bridged-T networks. During the pulse the output follows the trigger; when it

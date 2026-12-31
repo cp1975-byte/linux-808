@@ -65,11 +65,11 @@ pub fn gain_drive(g: f32) -> f32 {
 /// The hardware's MASTER output doesn't add its voices evenly: they reach the mixer through resistors on the
 /// jack board (service manual p.13), 22 k for BD, 33 k for SD, toms, RS and CP, 47 k for CB, CY and CH, 56 k for OH,
 /// which puts the metal 6.6 to 8.1 dB below the bass drum. These figures start from there and are then set so that
-/// the loudness (loudest 50 ms) against the bass drum, with every LEVEL alike, matches Roland's own plug-in.
+/// the loudness (loudest 50 ms) against the bass drum, with every LEVEL alike, matches Roland's own plug-in (the bass drum 1 dB lower).
 /// The sub outputs, like the hardware's separate jacks, come before the mix.
 const MIX_DB: [[f32; 16]; 2] = [
-    [0.0, 4.3, 3.0, 3.5, 3.0, 4.0, -4.8, -6.0, -6.5, -8.7, -7.5, -1.5, 0.0, -2.0, -1.6, -6.5],
-    [0.0, 3.0, 3.5, 4.0, 3.3, 4.0, -1.2, -4.8, -13.3, -14.0, -10.9, -1.5, 0.9, -2.3, -2.0, -9.0],
+    [-1.0, 4.3, 3.0, 3.5, 3.0, 4.0, -4.8, -6.0, -6.5, -8.7, -7.5, -1.5, 0.0, -2.0, -1.6, -6.5],
+    [-1.0, 3.0, 3.5, 4.0, 3.3, 4.0, -1.2, -4.8, -13.3, -14.0, -10.9, -1.5, 0.9, -2.3, -2.0, -9.0],
 ];
 /// Where each instrument stands between the speakers in a new kit (0 left, 0.5 centre, 1 right).
 /// Slight, as on Roland's plug-in; the hardware's MASTER output is mono.

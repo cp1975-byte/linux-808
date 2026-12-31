@@ -23,7 +23,14 @@ here only to describe what the software is modelled on.
 
 Click a version to open or close it.
 
-<details open><summary><b>0.14.0</b></summary>
+<details open><summary><b>0.14.1</b></summary>
+
+- **Bass drum:** without an accent it lost most of its body and click and was left with little but deep bass. It now
+  keeps the same tone at any level, and sits 1 dB lower in the mix.
+
+</details>
+
+<details><summary><b>0.14.0</b></summary>
 
 - **The mix is balanced like a TR-808's.** Cymbal, hi-hats, cowbell, clap and maracas were 5 to 9 dB too loud against the
   bass drum, and the snare, toms and rim shot too quiet, which made everything sound thin and bright. The hardware mixes
