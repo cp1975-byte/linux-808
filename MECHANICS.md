@@ -15,7 +15,7 @@ One machine is one set of component tolerances, so another TR-808 will differ a 
 | Bass drum, DECAY 0 / 2.5 / 5 / 10, time to −20 dB | 47 / 118 / 296 / 779 ms | 39 / 117 / 351 / 967 ms | 38 / 116 / 474 / 1122 ms |
 | Bass drum, second hit while ringing | started again from zero | adds to the ring, no click | – |
 | Cowbell spectral centre | 2001 Hz | 792 Hz | 878 Hz |
-| Cymbal spectral centre (knobs at 5) | 4308 Hz | 7487 Hz | 7844 Hz |
+| Cymbal spectral centre (knobs at 5; before 0.11.1) | 4308 Hz | 7487 Hz | 7844 Hz |
 | Closed hat spectral centre | 7563 Hz | 10402 Hz | 10873 Hz |
 | Snare heads | 238 and 476 Hz, both about 26 ms | 172 Hz (28.4 ms) and 339.6 Hz (9 ms) | the same |
 | Snare, snappy tail to −40 dB (knobs at 5) | 322 ms | about 120 ms | 131 ms |
@@ -30,8 +30,11 @@ One machine is one set of component tolerances, so another TR-808 will differ a 
   heads were fitted on the recordings for each TONE position, and SNAPPY follows the measured knob curve.
 - Low-CPU mode keeps the cymbal and hats at the full sample rate.
 
-Still different: the cymbal with TONE at 10 dies away faster than the recording (138 against 214 ms
-at DECAY 0), and the soft clippers (GAIN above the centre, limiter) are not oversampled.
+The cymbal was fitted again in 0.11.1, against 25 recordings of another real machine (five TONE by five DECAY
+positions, accented, individual output, 96 kHz). Knobs at 5: spectral centre 8044 Hz against 7991 Hz, time until
+only −20 dB of its energy is left 1151 against 1169 ms. In circuit mode: 7680 Hz and 1357 ms.
+
+Still different: the soft clippers (GAIN above the centre, limiter) are not oversampled.
 
 
 ### Since 0.10.0
@@ -373,7 +376,7 @@ The recordings measured 172 Hz / 28.4 ms and 339.6 Hz / 9.0 ms.
 | Rim shot / claves | IC21 (4.7 nF, 1 M, 5.6 k) and IC20 (2.2 nF, 820 k, 1 k, +C118) networks with their shapers; R318/R320/R317 mix into Q62 (swing VCA, C120, R321); C125 → R326 | gate lengths (10.3 ms, 31 ms); weight of the R313 claves feedback (0.78) |
 | Clap / maracas | IC21 MFB band-pass (15 k, 10 k, 4.7 nF ×2, 100 k → 1.38 kHz, Q 2); BA662 OTA with R372/R382 and R383; C150/R378; maracas Q68 high-pass (1 nF ×2, 3.3 k, 68 k → 10.6 kHz) and the C135/R345 → Q67 → C134/R341 envelope | the clap's sawtooth and reverb envelope timing |
 | Cowbell | two HD14584 Schmitt oscillators (C6 22 nF, C5 18 nF, trimmed to 1.85 / 1.25 ms); R62/R63 dividers into C32/C33 and Q15/Q14 swing VCAs (R30/R32 470 k); IC2 centre from R24, R25, C28, C29 (862 Hz); C75 into VR5 | IC2's Q (1.9); the envelope shape |
-| Cymbal | IC3 low (3.45 kHz) and high (7.10 kHz) bridged-T bands; Q16/Q17/Q18 swing VCAs; C38/R94 strike, C41 with VR2 + R93 ring; IC5 Sallen-Key high-passes (gain 2.77 and 2); VR4 TONE; Q25 path | the ~1 M load on C41; Q17's faster fall |
+| Cymbal | IC3 low (3.45 kHz) and high (7.10 kHz) bridged-T bands; Q16/Q17/Q18 swing VCAs; C38/R94 strike, C41 with VR2 + R93 ring; IC5 Sallen-Key high-passes (gain 2.77 and 2); VR4 TONE; Q25 path | the 2.4 M load on C41, the strike's length, the low band's high-pass and how TONE joins the filters (all fitted to recordings) |
 | Hi-hats | IC3 high band; Q27/Q30 swing VCAs (C67/C71, 2 M bias, R144/R142, 1.5 nF); C62 with VR3 + R134 ∥ R139 (OH); Sallen-Key high-passes (1.5 nF / 1 nF, 2.7 k, 68 k → 7.8 / 11.7 kHz); C80/R160 and C74/R162 | CH discharge path (R141 + R142) |
 
 All voices share these estimates: the six metal oscillators keep their measured frequencies, the swing

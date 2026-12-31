@@ -922,7 +922,6 @@ pub struct Cymbal {
     q18: Swing,
     ea: f64,
     ed: f64,
-    eb: f64,
     ec: f64,
     tau_d: f64,
     up: Lin,
@@ -947,15 +946,15 @@ impl Cymbal {
             q18: Swing::new(2e6, 22e-9, 22e3, 1.5e-9, 1.5e-9),
             ea: 0.0,
             ed: 0.0,
-            eb: 0.0,
             ec: 0.0,
             tau_d: 1.0,
             // IC5: C53 = C54 1 nF, R109 18 k, R106 6.8 k, gain 1 + R110/R111 (39 k / 22 k).
             up: Lin::sk_hp(18e3, 6.8e3, 1e-9, 1.0 + 39.0 / 22.0, h),
             // IC5: C51 = C52 1 nF, R107 18 k, R113 18 k, gain 1 + R114/R115 (39 k / 39 k).
             lo: Lin::sk_hp(18e3, 18e3, 1e-9, 2.0, h),
-            // Q25: C58 10 nF into R123 100 k, then R121 10 k with C57 3.3 nF.
-            low_cut: Lin::hp(100e3, 10e-9, h),
+            // Q25: C58 10 nF, then R121 10 k with C57 3.3 nF. With R123 100 k alone too much below 2 kHz
+            // comes through, so the high-pass is fitted to the recordings (second order at 3 kHz).
+            low_cut: Lin::sk_hp(5.36e3, 5.36e3, 10e-9, 1.6, h),
             low_lp: Lin::lp(10e3, 3.3e-9, h),
             tone: 0.5,
             mix: Lin::mixer(0.75, 220e-12, h),
@@ -963,9 +962,9 @@ impl Cymbal {
         }
     }
     fn set(&mut self, p: &VoiceParams) {
-        // CY DECAY: VR2 (2 M B) with R93 470 k on C41 1 µF, loaded by about 1 M (Q20's base side,
-        // estimated): 0.5 / 0.9 / 1.1 s down to the VCA's threshold, against the manual's 350/800/1200 ms.
-        self.tau_d = 1e-6 * par(470e3 + 2e6 * p.decay.clamp(0.0, 1.0) as f64, 1e6);
+        // CY DECAY: VR2 (2 M B) with R93 470 k on C41 1 µF. The load on Q20's base side isn't printed;
+        // 2.4 M gives the recordings' times.
+        self.tau_d = 1e-6 * par(470e3 + 2e6 * p.decay.clamp(0.0, 1.0) as f64, 2.4e6);
         self.tone = p.tone.clamp(0.0, 1.0) as f64;
         self.mix = Lin::mixer(p.level, 220e-12, self.k.h);
     }
@@ -973,27 +972,24 @@ impl Cymbal {
         let h = self.k.h;
         let on = self.k.on();
         let e = self.k.vt - VBE;
-        // Strike: C38 1 µF through R94 39 k. Ring: C41 with the DECAY pot. Q17's own capacitor C40
-        // follows it through D7 and empties three times faster (estimated); Q18's through R105 33 k
-        // into C45 2.2 µF.
-        rc_env(&mut self.ea, on, e, 100.0, 39e3, 1e-6, h);
+        // Strike: C38 1 µF through R94 39 k; the recordings fall 3.2 times slower than that pair alone.
+        // Ring: C41 with the DECAY pot, for Q17 directly and for Q18 through R105 33 k into C45 2.2 µF.
+        rc_env(&mut self.ea, on, e, 100.0, 3.2 * 39e3, 1e-6, h);
         rc_env(&mut self.ed, on, e, 100.0, self.tau_d / 1e-6, 1e-6, h);
-        if self.ed > self.eb {
-            self.eb = self.ed;
-        } else {
-            self.eb *= (-3.0 * h / self.tau_d).exp();
-        }
         self.ec += (self.ed - self.ec) * (1.0 - (-h / (33e3 * 2.2e-6)).exp());
         let hi = self.high.tick(metal);
         let lo = self.low.tick(metal);
         let a = self.q16.step(hi, self.ea, h);
-        let b = self.q17.step(hi, self.eb, h);
+        let b = self.q17.step(hi, self.ed, h);
         let c = self.q18.step(lo, self.ec, h);
-        let up = self.up.tick(a + b);
-        let dn = self.lo.tick(a + b);
-        let low = self.low_lp.tick(self.low_cut.tick(c));
-        // CY TONE (VR4, 20 k B) between the two IC5 outputs.
-        let bright = dn + self.tone * (up - dn);
+        // CY TONE (VR4, 20 k B) brings the strike forward, takes a little off the ring and loads the low
+        // band. How the pot joins the two IC5 filters isn't clear from the drawing: these amounts are
+        // fitted to 25 recordings of a real machine (five TONE by five DECAY positions).
+        let x = self.tone;
+        let up = self.up.tick(a);
+        let dn = self.lo.tick(a * (5.82 + 4.93 * x) + b * (1.0 - 0.42 * x));
+        let low = 1.46 * (1.0 - 0.64 * x * x) * self.low_lp.tick(self.low_cut.tick(c));
+        let bright = dn - 11.6 * x * up;
         self.mix.tick(bright + low)
     }
     fn quiet(&self) -> bool {

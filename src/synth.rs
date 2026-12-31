@@ -424,11 +424,14 @@ pub const ACCENT_OVER: [f32; 16] = [0.92, 1.13, 1.14, 1.13, 1.06, 1.01, 1.16, 1.
 pub const VOLT: f32 = 0.25;
 /// Peak of each voice's raw waveform at default knobs (measured by the `raw_peaks` test),
 /// so that the output matches the Vpp table.
-pub const RAW_PEAK: [f32; 16] = [0.954, 1.386, 1.0, 0.903, 0.877, 1.197, 0.313, 0.67, 0.421, 0.122, 0.139, 0.948, 0.94, 0.976, 0.992, 0.836];
+pub const RAW_PEAK: [f32; 16] = [0.954, 1.386, 1.0, 0.903, 0.877, 1.197, 0.313, 0.67, 0.256, 0.122, 0.139, 0.948, 0.94, 0.976, 0.992, 0.836];
 
 /// Peak of each voice's circuit at default knobs without accent (volts; printed by the test
 /// `circuit_peaks`), so that the circuits are as loud as the manual's Vpp table. Same order as VPP_NORMAL.
-pub const CIRCUIT_PEAK: [f32; 16] = [3.704, 1.581, 2.323, 2.434, 2.484, 2.899, 0.619, 2.185, 2.064, 0.946, 0.545, 0.601, 0.599, 0.919, 5.855, 0.139];
+pub const CIRCUIT_PEAK: [f32; 16] = [3.704, 1.581, 2.323, 2.434, 2.484, 2.899, 0.619, 2.185, 9.008, 0.946, 0.545, 0.601, 0.599, 0.919, 5.855, 0.139];
+
+/// `drive` of the cymbal at full accent, as in the recordings its levels were fitted to.
+const CY_ACCENT_DRIVE: f32 = 1.0 + 0.35 * (VPP_ACCENT[8] / VPP_NORMAL[8] - 1.0);
 
 /// Trigger pulse: about 1 ms, the same for every voice.
 const PULSE: f32 = 0.001;
@@ -628,11 +631,13 @@ impl Voice {
             }
             Inst::Cy => {
                 // IC3 splits the metal into a low range and a high range; the high range is split again.
-                self.f1 = Biquad::bandpass(3100.0, 2.0, sr);
-                self.f2 = Biquad::bandpass(7100.0, 2.0, sr);
-                self.f3 = Biquad::bandpass(11500.0, 1.8, sr);
-                self.f5 = Biquad::highpass(4500.0, 0.8, sr);
-                self.f4 = Biquad::highpass(2500.0, 1.0, sr);
+                // Centres, widths, levels and times are fitted to 25 recordings of a real machine
+                // (five TONE by five DECAY positions, measured only).
+                self.f1 = Biquad::bandpass(3463.1, 1.00, sr);
+                self.f4 = Biquad::highpass(3469.1, 1.0, sr);
+                self.f5 = Biquad::highpass(5181.3, 0.78, sr);
+                self.f2 = Biquad::bandpass(6920.2, 6.00, sr);
+                self.f3 = Biquad::bandpass(10809.2, 3.83, sr);
             }
             Inst::Oh | Inst::Ch => {
                 // High-range component of the metal, then the hi-hat filter (Q26 / Q31).
@@ -812,19 +817,25 @@ impl Voice {
                 (self.f1.process(sq) * e, t > 1.5)
             }
             Inst::Cy => {
-                // Three bands, each a quick strike plus a ring whose length follows DECAY.
+                // Three bands. The low one swells in and rings longest; the high ones are a quick strike
+                // plus a ring. TONE brings the strike forward, DECAY sets how long everything rings.
                 let m = bus.metal / 6.0;
-                let dk = p.decay;
+                let (tone, dk) = (p.tone, p.decay);
                 let low = self.f4.process(self.f1.process(m));
                 let high = self.f5.process(m);
                 let mid = self.f2.process(high);
                 let top = self.f3.process(high);
-                let strike = env(t, 0.035) * self.drive.sqrt();
-                let db = |v: f32| 10f32.powf(v / 20.0);
-                let e_low = db(-14.0 * p.tone) * env(t, five(dk, [0.42, 0.65, 0.95, 1.15, 1.35]));
-                let e_mid = db(-12.0 + 11.0 * p.tone) * strike + db(2.0 - 8.0 * p.tone) * env(t, five(dk, [0.13, 0.22, 0.33, 0.40, 0.47]) * (1.5 - 0.6 * p.tone));
-                let e_top = db(-6.0 + 7.0 * p.tone) * strike + db(-3.0 - 8.0 * p.tone) * env(t, five(dk, [0.12, 0.19, 0.27, 0.32, 0.37]));
-                ((low * e_low * 0.27 + mid * e_mid + top * e_top * 1.1) * 1.5 * self.drive, t > 5.0)
+                let db = |v: [f32; 5]| 10f32.powf(five_lin(tone, v) / 20.0);
+                // The recordings are accented, and an accent hits the strike harder.
+                let strike = (self.drive / CY_ACCENT_DRIVE).sqrt();
+                // The VCAs close completely a little before their envelopes run out.
+                let close = |e: f32, at: f32| ((e - at) / (1.0 - at)).max(0.0);
+                let e_low = db([-10.5, -11.5, -11.8, -13.0, -19.0]) * close(env(t, five(dk, [0.361, 0.530, 0.712, 0.970, 1.181])), five_lin(dk, [0.076, 0.011, 0.004, 0.002, 0.003])) * (1.0 - env(t, 0.098));
+                let e_mid = db([-0.2, 1.2, 1.5, 1.1, -3.0]) * strike * env(t, 0.145)
+                    + db([-3.5, -5.0, -5.3, -6.3, -10.3]) * close(env(t, five(dk, [0.301, 0.501, 0.704, 0.950, 1.159])), 0.284);
+                let e_top = db([-29.3, -9.2, 0.6, 3.8, 5.8]) * strike * env(t, 0.021)
+                    + db([-1.4, 3.3, 3.0, 2.7, 0.2]) * env(t, five(dk, [0.117, 0.136, 0.147, 0.150, 0.155]));
+                ((low * e_low + mid * e_mid + top * e_top) * self.drive, t > 5.0)
             }
             Inst::Oh | Inst::Ch => {
                 let m = bus.metal / 6.0;

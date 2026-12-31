@@ -23,7 +23,20 @@ here only to describe what the software is modelled on.
 
 Click a version to open or close it.
 
-<details open><summary><b>0.11.0</b></summary>
+<details open><summary><b>0.11.1</b></summary>
+
+- **A much better cymbal.** It was measured again against 25 recordings of a real TR-808, one for each combination of
+  five TONE and five DECAY positions. As before, the recordings were only measured: the sound is still fully
+  synthesised.
+  - TONE now brings the strike forward, as on the machine, and hardly touches the ring.
+  - The low part swells in and rings longest, and the length follows DECAY as on the machine.
+  - In *Circuit Simulation* the cymbal was wrong: far too loud at 1–2 kHz, and TONE made it duller instead of
+    brighter. Both are fixed.
+- Projects that use the cymbal will sound a little different.
+
+</details>
+
+<details><summary><b>0.11.0</b></summary>
 
 - **Now for Windows too.** The VST3 and CLAP plug-ins are available for 64-bit Windows, with the same sounds,
   panel, banks and outputs as on Linux. See [Install on Windows](#install-on-windows). Bank import and export use
