@@ -68,8 +68,8 @@ pub fn gain_drive(g: f32) -> f32 {
 /// the loudness (loudest 50 ms) against the bass drum, with every LEVEL alike, matches Roland's own plug-in (the bass drum 1 dB lower).
 /// The sub outputs, like the hardware's separate jacks, come before the mix.
 const MIX_DB: [[f32; 16]; 2] = [
-    [-1.0, 4.3, 3.0, 3.5, 3.0, 4.0, -4.8, -6.0, -6.5, -8.7, -7.5, -1.5, 0.0, -2.0, -1.6, -6.5],
-    [-1.0, 3.0, 3.5, 4.0, 3.3, 4.0, -1.2, -4.8, -13.3, -14.0, -10.9, -1.5, 0.9, -2.3, -2.0, -9.0],
+    [-1.0, 3.5, 2.0, 2.8, 2.0, 4.0, -4.8, -6.0, -6.5, -8.7, -7.5, -1.5, 0.0, -2.0, -1.6, -6.5],
+    [-1.0, 3.0, 2.6, 3.3, 2.3, 4.0, -4.0, -4.8, -13.3, -14.0, -10.9, -1.5, 0.9, -2.3, -2.0, -9.0],
 ];
 /// Where each instrument stands between the speakers in a new kit (0 left, 0.5 centre, 1 right).
 /// Slight, as on Roland's plug-in; the hardware's MASTER output is mono.
@@ -1327,8 +1327,9 @@ impl Engine {
         }
         let mut ceiling = [CEILING; INSTS];
         for (i, c) in ceiling.iter_mut().enumerate() {
-            // Toms and congas are the loudest here and clean on the recordings, so they get more room.
-            *c *= if (2..=4).contains(&i) { 1.6 } else { 1.0 } / mix[i];
+            // Toms and congas are the loudest here and clean on the recordings, so they get the most room; the
+            // spikes of the snare's noise need some too.
+            *c *= match i { 1 => 1.6, 2..=4 => 2.4, _ => 1.0 } / mix[i];
         }
         let volume = self.song.volume * self.song.volume * 1.6;
         let age = self.song.options.age.clamp(0.0, 1.0);

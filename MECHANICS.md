@@ -90,6 +90,20 @@ rms difference in dB, over what lies within 45 dB of the loudest point. Two hits
 - Snare (p.9): Q48 is a swing-type VCA and Q49 a resonant high-pass (2.75 kHz).
 - Accent (p.4): the voicing board's trigger spans 7–14 V, not 4–14 V, for cowbell, cymbal and hi-hats.
 
+### Circuit Simulation in 0.15.0
+
+Same figure as above, accented / unaccented hit (the recordings are all accented):
+
+| Voice | 0.14.1 | 0.15.0 |
+|---|---|---|
+| Clap | 4.1 / 4.1 | 3.8 / 4.9 |
+| Snare | 3.1 / 4.8 | 3.0 / 4.1 |
+| Low / mid / high tom | 2.7 / 3.0 / 3.8 | 2.1 / 2.6 / 3.3 |
+
+- An unaccented clap now has less reverb, because C139 and C143 charge to the trigger's height. The recordings can't
+  confirm by how much.
+- Snare: with SNAPPY at 0, R199 leaves too little for Q47 and D54 to pass, so there is no noise, as on the recordings.
+
 ## Main mix, 0.14.0
 
 - The jack board mixes through R5 22 k (BD), 33 k (SD, toms, RS/CL, CP/MA), 47 k (CB, CY, CH) and 56 k (OH), so the metal
@@ -445,7 +459,7 @@ The recordings measured 172 Hz / 28.4 ms and 339.6 Hz / 9.0 ms.
 | Snare | C57 ∥ R189, R190 shaper; IC14 networks; VR8 TONE pot with its load; VR9/R199 → Q47 → C51, R184, C52, R185 → Q48 snappy VCA; C66/R201/C67/R202 high-pass; C69/R205 | noise level at Q48, and two poles that soften its top |
 | Toms / congas | C73/R226/R225 (+R224 conga) shapers with D56; C76, C78, C77 (and the MT/HT equivalents) switched by SW8–10; R231 + 1S188FM diodes + 500 Ω TUNING; the 820 k feedback buffer; C72/R219/R218 noise envelope; C74/R222/C75 noise filter; C81 coupling | pink-noise level and its filter; the diodes' Is / n |
 | Rim shot / claves | IC21 (4.7 nF, 1 M, 5.6 k) and IC20 (2.2 nF, 820 k, 1 k, +C118) networks with their shapers; R318/R320/R317 mix into Q62 (swing VCA, C120, R321); C125 → R326 | gate lengths (10.3 ms, 31 ms); weight of the R313 claves feedback (0.78) |
-| Clap / maracas | IC21 MFB band-pass (15 k, 10 k, 4.7 nF ×2, 100 k → 1.38 kHz, Q 2, fitted to 912 Hz, Q 2.1); BA662 OTA with R372/R382 and R383; C150/R378; maracas Q68 high-pass (1 nF ×2, 3.3 k, 68 k → 10.6 kHz) and the C135/R345 → Q67 → C134/R341 envelope | the clap's sawtooth and reverb envelope timing |
+| Clap / maracas | IC21 MFB band-pass with R332 27 k ∥ C127 1.8 nF at its input; C136; BA662 OTA with R372/R382 and R383, its control current from the pair Q71/Q72 (C144's sawtooth against C143 and the C.P. OFFSET trimmer); C150/R378; the reverb: C139, R348, C138, R349 into Q70, with R342/R346, R363/C146 and C152/R376; maracas Q68 high-pass (1 nF ×2, 3.3 k, 68 k → 10.6 kHz) and the C135/R345 → Q67 → C134/R341 envelope | C127 to C129, the sawtooth's decay, Q70's gain and the balance between the two paths; the time between slaps is measured |
 | Cowbell | two HD14584 Schmitt oscillators (C6 22 nF, C5 18 nF, trimmed to 1.85 / 1.25 ms); R62/R63 dividers into C32/C33 and Q15/Q14 swing VCAs (R30/R32 470 k); IC2 centre from R24, R25, C28, C29 (862 Hz); C75 into VR5 | IC2's centre (1.26 times the drawn one) and Q, what passes beside it, the envelope shape |
 | Cymbal | IC3 low (3.45 kHz) and high (7.10 kHz) bridged-T bands; Q16/Q17/Q18 swing VCAs; C38/R94 strike, C41 with VR2 + R93 ring; IC5 Sallen-Key high-passes (gain 2.77 and 2); VR4 TONE; Q25 path | the 2.4 M load on C41, the strike's length, the low band's high-pass and how TONE joins the filters (all fitted to recordings) |
 | Hi-hats | IC3 high band; Q27/Q30 swing VCAs (C67/C71, 2 M bias, R144/R142, 1.5 nF); C62 with VR3 + R134 ∥ R139 (OH); Sallen-Key high-passes (1.5 nF / 1 nF, 2.7 k, 68 k → 7.8 / 11.7 kHz); C80/R160 and C74/R162 | CH discharge path (R141 + R142) |

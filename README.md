@@ -23,7 +23,18 @@ here only to describe what the software is modelled on.
 
 Click a version to open or close it.
 
-<details open><summary><b>0.14.1</b></summary>
+<details open><summary><b>0.15.0</b></summary>
+
+- **Hand clap (Circuit Simulation):** the circuit is complete now. Its reverb has its own path through a second
+  transistor, as on the schematic, and the three slaps come from the original's sawtooth.
+- **Snare (Circuit Simulation):** SNAPPY at 0 is silent of noise, as on the machine, and the drum heads follow its
+  waveform more closely.
+- **Snare and toms, both modes:** the output no longer squashes their peaks, so the snappy noise keeps its sharp spikes
+  and accented toms stay clean. The mix is set again to match.
+
+</details>
+
+<details><summary><b>0.14.1</b></summary>
 
 - **Bass drum:** without an accent it lost most of its body and click and was left with little but deep bass. It now
   keeps the same tone at any level, and sits 1 dB lower in the mix.

@@ -71,6 +71,11 @@ impl Lin {
         let w = TAU * f0;
         Self::new([0.0, w / q, 0.0], [w * w, w / q, 1.0], h)
     }
+    /// The clap's noise filter IC21: a multiple-feedback band-pass fed through 27 kΩ and 1.8 nF side by side.
+    fn clap_noise(h: f64) -> Self {
+        let (c, c7, r, g27, g10) = (6.226e-09, 9e-10, 100e3, 1.0 / 27e3, 1.0 / 10e3);
+        Self::new([0.0, c * r * g27, c * r * c7], [g27 + g10, c7 + 2.0 * c, c * c * r], h)
+    }
     /// The output mixer of a voice: an inverting stage with 470 kΩ, the LEVEL pot (100 kΩ A) and a
     /// small capacitor in its feedback, so the level also sets a gentle top cut.
     fn mixer(level: f32, c: f64, h: f64) -> Self {
@@ -497,9 +502,9 @@ impl Snare {
             // C57 6.8 nF ∥ R189 100 k, R190 680 Ω into IC14 pin 3.
             shape: Shaper::new(6.8e-9, 100e3, 0.0, 680.0, f64::INFINITY, f64::NEG_INFINITY, ROFF),
             // IC14 a: C58 56 nF, C59 27 nF, R197 820 k, R196 680 Ω → 173 Hz, 30 ms.
-            low: Tee::new(56e-9, 27e-9, 820e3, 680.0),
+            low: Tee::new(56e-9, 27e-9, 830000.0, 680.0),
             // IC14 b: C60 6.8 nF, C61 15 nF, R198 1 M, R195 2.2 k → 336 Hz, 9.4 ms.
-            high: Tee::new(6.8e-9, 15e-9, 1e6, 2.2e3),
+            high: Tee::new(6.8e-9, 15e-9, 988700.0, 2.2e3),
             // C63 47 nF into the TONE pot.
             low_cut: Lin::hp(100e3, 47e-9, h),
             tone: 0.5,
@@ -510,11 +515,11 @@ impl Snare {
             noise: NoiseGen::new(seed, h),
             // Q48 is a swing-type VCA too: C56 22 nF, R194 2.2 M, R185 15 k, D54, C54 2.7 nF, C53 1 nF,
             // R188 100 Ω at its emitter.
-            vca: Swing::new(2.2e6, 22e-9, 15e3, 4.536e-09, 3.776e-10).with_base(4563.0),
+            vca: Swing::new(2.2e6, 22e-9, 15e3, 3.472e-09, 3.509e-10).with_base(2331.0),
             // Q49: C66 = C67 1.8 nF, R201 22 k to its emitter, R202 47 k (2.75 kHz), then C69 10 nF, R205 27 k.
-            nf: Lin::sk_hp(22e3, 47e3, 1.846e-09, 1.0, h),
+            nf: Lin::sk_hp(22e3, 47e3, 1.948e-09, 1.0, h),
             ncut: Lin::hp(27e3, 10e-9, h),
-            soft: Lin::lp(1.0 / (TAU * 12290.0), 1.0, h),
+            soft: Lin::lp(1.0 / (TAU * 10940.0), 1.0, h),
             mix: Lin::mixer(0.75, 220e-12, h),
             k,
         }
@@ -528,9 +533,9 @@ impl Snare {
         self.high.c2 = 15e-9 * cs;
         self.tone = p.tone.clamp(0.0, 1.0) as f64;
         // SNAPPY VR9 (10 k B) over R199 (1 k): the share of the trigger that reaches Q47.
-        self.snap_v = (253.5 + 10e3 * p.snappy.clamp(0.0, 1.0) as f64) / 11e3;
+        self.snap_v = (704.1 + 10e3 * p.snappy.clamp(0.0, 1.0) as f64) / 11e3;
         // DECAY (the plug-in's extra): C51 scaled.
-        self.snap_c = 6.295e-07 * 2f64.powf((p.decay as f64 - 0.5) * 2.0);
+        self.snap_c = 5.048e-07 * 2f64.powf((p.decay as f64 - 0.5) * 2.0);
         self.mix = Lin::mixer(p.level, 220e-12, h);
     }
     fn step(&mut self) -> f64 {
@@ -539,14 +544,14 @@ impl Snare {
         let (s, b) = self.shape.step(on, self.k.vt, h);
         let lo = self.low.step(b, h);
         // R191 10 k / R192 220 Ω from the pulse line into IC14 pin 5.
-        let hi = self.high.step(s * 220.0 / 10.22e3, h);
+        let hi = 1.097 * self.high.step(s * 220.0 / 10.22e3, h);
         let low = self.low_cut.tick(lo);
         // Neither end of the pot's track cuts the other head off completely.
-        let t = 0.05616 + 0.8039 * self.tone;
+        let t = 0.08088 + 0.7923 * self.tone;
         let heads = (low + t * (hi - low)) / (1.0 + t * (1.0 - t));
         // Snappy: Q47 follows the pot into C51; R184 15 k to C52 0.1 µF; R185 15 k into Q48's base.
         if on {
-            let e = (self.k.vt * self.snap_v - VBE).max(0.0);
+            let e = (self.k.vt * self.snap_v - 0.6676).max(0.0);
             if e > self.v51 {
                 self.v51 += (e - self.v51) * (1.0 - (-h / (300.0 * self.snap_c)).exp());
             }
@@ -555,10 +560,10 @@ impl Snare {
         let i185 = (self.v52 - self.vca.vo) / 15e3;
         self.v51 -= h * i184 / self.snap_c;
         self.v52 += h * (i184 - i185) / 0.1e-6;
-        let n = self.vca.step(self.noise.next().0 * SD_NOISE, self.v52, h);
+        let n = self.vca.step(self.noise.next().0 * 2.13, self.v52, h);
         let snap = self.soft.tick(self.ncut.tick(self.nf.tick(n)));
         // IC13: heads through R204 100 k, snappy through R205 27 k.
-        self.mix.tick(heads + 0.5238 * snap * 100.0 / 27.0)
+        self.mix.tick(heads + 0.5413 * snap * 100.0 / 27.0)
     }
     fn quiet(&self) -> bool {
         self.k.t > 0.05 && self.low.quiet() && self.high.quiet() && self.v52 < VBE + 1e-3
@@ -836,13 +841,26 @@ impl RimClave {
 // Hand clap and maracas (p.9)
 // ---------------------------------------------------------------------------------------------
 
+/// Time between the slaps, s.
+const CP_GAP: f64 = 0.0115;
+/// The C.P. OFFSET trimmer (TM3) and the junctions' mismatch, volts at Q71's base.
+const CP_OFFSET: f64 = 0.46;
+/// Current gain of Q70.
+const CP_BETA: f64 = 200.0;
+
 #[derive(Clone, Debug)]
 pub struct ClapMaracas {
     maracas: bool,
     k: Clock,
     noise: NoiseGen,
     bpf: Lin,
+    in_cut: Lin,
     out_cut: Lin,
+    rev_lp: Lin,
+    rev_hp: Lin,
+    v139: f64,
+    v138: f64,
+    v143: f64,
     ma_hp: Lin,
     ma_cut: Lin,
     ma_top: Lin,
@@ -860,11 +878,20 @@ impl ClapMaracas {
         Self {
             maracas: false,
             noise: NoiseGen::new(seed, h),
-            // IC21: R342 15 k in, R333 10 k, C128 = C129 4.7 nF, R334 100 k. The drawn values give
-            // 1.38 kHz and Q 2; the recordings are lower and wider, so both are fitted.
-            bpf: Lin::bp(879.5, 2.274, h),
-            // C150 1 nF into R378 100 k after the VCA (1.6 kHz as drawn; lower on the recordings).
-            out_cut: Lin::hp(1.0 / (TAU * 3049.0), 1.0, h),
+            // IC21: the noise through R332 27 k beside C127 1.8 nF, R333 10 k to ground, C128 = C129 4.7 nF,
+            // R334 100 k (as printed; `clap_noise` holds the fitted 6.2 nF and 0.9 nF).
+            bpf: Lin::clap_noise(h),
+            // C136 22 nF into R372 39 k + R382 1 k.
+            in_cut: Lin::hp(40e3, 22e-9, h),
+            // C150 1 nF into R378 100 k after the VCA.
+            out_cut: Lin::hp(100e3, 1e-9, h),
+            // Q70: R342 15 k, R346 680 Ω and C137 33 nF to its base; R363 10 k and C146 18 nF at its collector,
+            // then C152 4.7 nF and R376 47 k.
+            rev_lp: Lin::lp(10e3, 18e-9, h),
+            rev_hp: Lin::hp(47e3, 4.7e-9, h),
+            v139: 0.0,
+            v138: 0.0,
+            v143: 0.0,
             // Q68: C132 = C133 1 nF, R339 3.3 k, R340 68 k → 10.6 kHz, Q 2.3. Then C151 10 nF, R377 100 k.
             ma_hp: Lin::sk_hp(11480.0, 68e3, 6e-10, 1.0, h),
             ma_cut: Lin::hp(100e3, 10e-9, h),
@@ -901,16 +928,33 @@ impl ClapMaracas {
             let n = self.ma_top.tick(self.ma_hp.tick(w) + 0.02 * w) * self.v134 / SUPPLY * (self.k.vt / 4.0);
             return self.mix.tick(self.ma_cut.tick(n));
         }
-        // The control current of the BA662 (IC22): the sawtooth generator (three slaps 11.5 ms apart,
-        // then the clap) and the reverb envelope. Timing measured on the recordings.
-        let u = if t < 0.0345 { t % 0.0115 } else { t - 0.0345 };
-        let slap = if t < 0.0345 { (-u / 0.0074).exp() } else { (-u / 0.0241).exp() };
-        let rev = if t < 0.0345 { 0.0 } else { 0.02 * (-u / (0.040 * self.tail)).exp() + 0.0161 * (-u / (0.567 * self.tail)).exp() };
-        let iabc = (slap + rev) * self.k.vt / 4.0 * 50e-6;
+        let src = 1.733 * self.bpf.tick(w);
+        // The sawtooth on C144: Q73 pulls it to the negative rail at every slap, and it climbs back through R368
+        // and R356 (0.15 s). Three slaps 11.5 ms apart, then the clap (timing from the recordings).
+        let u = if t < 3.0 * CP_GAP { t % CP_GAP } else { t - 3.0 * CP_GAP };
+        let saw = SUPPLY * (-u / (0.2835 * self.tail)).exp();
+        // C143 1 µF (through Q69 and D68) empties through R362 330 k and adds to the C.P. OFFSET.
+        rc_env(&mut self.v143, on, self.k.vt - 2.0 * VBE, 100.0, 830000.0 * self.tail, 1e-6, h);
+        // Q71 and Q72 share R366's 0.95 mA by the difference of their bases: C144 over R368 470 k / R371 15 k
+        // against C143 over R362 / R364 2.2 k and the trimmer.
+        let vd = saw * 15.0 / 485.0 + self.v143 * 1.059 / 332.0 - 0.4604;
+        let iabc = 0.95e-3 / (1.0 + (-vd / 0.0259).exp());
         // OTA: R372 39 k / R382 1 k divider into a tanh input stage, R383 82 k load.
-        let vin = 100.0 / 30.0 * self.bpf.tick(w) * 1e3 / 40e3;
-        let y = iabc * (vin / 0.052).tanh() * 82e3;
-        self.mix.tick(self.out_cut.tick(y))
+        let vin = self.in_cut.tick(src) / 40.0;
+        let slap = self.out_cut.tick((iabc * (vin / 0.052).tanh() * 82e3).clamp(-SUPPLY, SUPPLY));
+        // The reverb: C139 18 nF (through D69) feeds C138 47 nF through R348 1 M, and that Q70's base through
+        // R349 1 M; the noise comes in over R342 / R346.
+        rc_env(&mut self.v139, on, self.k.vt - 2.0 * VBE, 100.0, 1e12, 18e-9, h);
+        let i348 = (self.v139 - self.v138) / 1e6;
+        let ib = ((self.v138 - VBE) / 1e6).max(0.0);
+        self.v139 -= h * i348 / 18e-9;
+        self.v138 += h * (i348 - ib) / (6.749e-08 * self.tail);
+        let ic = 261.1 * ib;
+        let base = src * 0.68 / 15.68 * 0.3351;
+        // small signal while it is weak; it can't turn off further than off
+        let i70 = (base * ic / (0.0259 + 330.0 * ic)).max(-ic);
+        let rev = self.rev_hp.tick(self.rev_lp.tick(i70 * 10e3)) * 100.0 / 47.0;
+        self.mix.tick(slap * 0.2691 + rev)
     }
     fn quiet(&self) -> bool {
         if self.maracas { self.k.t > 0.01 && self.v134 < 1e-3 && self.v135 < 0.2 } else { self.k.t > 1.5 }

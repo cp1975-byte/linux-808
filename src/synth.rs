@@ -435,7 +435,7 @@ pub const RAW_PEAK: [f32; 16] = [0.753, 1.535, 1.044, 1.010, 0.910, 1.197, 0.384
 
 /// Peak of each voice's circuit at default knobs without accent (volts; printed by the test
 /// `circuit_peaks`), so that the circuits are as loud as the manual's Vpp table. Same order as VPP_NORMAL.
-pub const CIRCUIT_PEAK: [f32; 16] = [3.664, 1.355, 1.944, 1.917, 2.022, 2.610, 0.215, 6.318, 19.017, 0.837, 0.203, 0.624, 0.591, 0.914, 5.888, 0.091];
+pub const CIRCUIT_PEAK: [f32; 16] = [3.664, 1.447, 1.944, 1.917, 2.022, 2.610, 1.297, 6.318, 19.017, 0.837, 0.203, 0.624, 0.591, 0.914, 5.888, 0.091];
 
 /// Where in its cycle the claves' ring starts, in radians.
 const CL_PHASE: f32 = 1.325;
