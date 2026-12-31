@@ -23,8 +23,10 @@ One machine is one set of component tolerances, so another TR-808 will differ a 
 | Clap | slaps 10 ms apart, short tail | 11.5 ms apart, longer tail | 11.5 ms |
 | Aliasing of a 997 Hz square at 48 kHz | −17.7 dB | −52.3 dB | – |
 
-- Metal oscillators: 210.2, 284.0, 345.4 and 486.2 Hz, read from the recordings; 540 and 800 Hz from the
-  service manual. They no longer start at the same point on every hit.
+- Metal oscillators (changed in 0.13.0): 429.1, 564.1, 756.8 and 1035.9 Hz, plus 550.4 and 824.9 Hz for the cowbell
+  (the service manual trims those two to 540 and 800 Hz). Earlier versions had the first four at 210.2, 284.0, 345.4 and
+  486.2 Hz, about an octave too low: only their even harmonics are on the recordings. They no longer start at the same
+  point on every hit.
 - The squares are band-limited (32-point windowed-sinc steps), about 0.3 ms late.
 - Snare: the service manual gives 238 and 476 Hz, but this machine rings at 172 and 339.6 Hz. Both
   heads were fitted on the recordings for each TONE position, and SNAPPY follows the measured knob curve.
@@ -56,6 +58,37 @@ the bands within 30 dB of the total, knobs at 5 unless given).
 The bass drum's time to −20 dB is now 42 / 256 / 527 ms at DECAY 0 / 5 / 10 (recordings: 40 / 286 / 572 ms). The
 machine measured earlier rang for 1122 ms at DECAY 10, so this differs a lot from one machine to another. The first
 table above describes the versions before 0.12.0.
+
+## Fitted again in 0.13.0
+
+The band averages used for 0.12.0 hid real errors, so this version was compared more finely: 36 quarter-octave bands by
+19 stretches of time, at 48 kHz through the whole engine, for all 116 knob positions recorded. The figure is the weighted
+rms difference in dB, over what lies within 45 dB of the loudest point. Two hits of the same real machine differ by about
+1.6 (closed hat), 2.8 (cowbell) and 3.6 (clap).
+
+| Voice | 0.12.0 | 0.13.0 | Circuit, 0.12.0 | Circuit, 0.13.0 |
+|---|---|---|---|---|
+| Bass drum | 1.6 | 1.6 | 2.7 | 2.6 |
+| Snare | 3.4 | 2.4 | 3.9 | 2.7 |
+| Low / mid / high tom | 2.0 / 2.7 / 3.9 | 1.7 / 1.6 / 1.2 | 4.1 / 5.2 / 5.1 | 1.6 / 2.3 / 2.8 |
+| Low / mid / high conga | 2.6 / 4.7 / 7.3 | 0.4 / 0.6 / 0.8 | 5.1 / 3.5 / 4.8 | 2.9 / 1.9 / 1.9 |
+| Rim shot | 4.3 | 2.3 | 11.1 | 2.3 |
+| Claves | 11.3 | 0.7 | 2.2 | 2.0 |
+| Clap | 4.1 | 3.9 | 4.2 | 4.2 |
+| Maracas | 2.6 | 2.4 | 4.1 | 2.9 |
+| Cowbell | 6.4 | 3.9 | 4.8 | 3.6 |
+| Cymbal | 4.1 | 3.5 | 3.7 | 3.3 |
+| Open hat | 3.5 | 2.8 | 3.6 | 3.3 |
+| Closed hat | 2.7 | 2.8 | 2.5 | 2.3 |
+
+- Oscillators: the comb of harmonics was read from 25 cymbal recordings and checked on another machine's recordings and
+  on Roland's plug-in. All three have one near 421–429 Hz, 564–630, 684–757 and 973–1038. Both odd and even harmonics
+  are there, so the waves are not even squares: they are high for 31 to 46 % of the cycle.
+- Toms (p.9): the diodes D80/D81 go to the far end of the TUNING pot, not to its wiper, so they always see the full 500 Ω.
+- Rim shot (p.9): Q63 with C121, C122, R322 and R325 is a resonant high-pass (589 Hz, Q 2.9) loading Q62's collector;
+  Q61 with Q74 is the mute. The normal engine now runs this circuit too.
+- Snare (p.9): Q48 is a swing-type VCA and Q49 a resonant high-pass (2.75 kHz).
+- Accent (p.4): the voicing board's trigger spans 7–14 V, not 4–14 V, for cowbell, cymbal and hi-hats.
 
 Still different: the soft clippers (GAIN above the centre, limiter) are not oversampled.
 

@@ -23,7 +23,20 @@ here only to describe what the software is modelled on.
 
 Click a version to open or close it.
 
-<details open><summary><b>0.12.0</b></summary>
+<details open><summary><b>0.13.0</b></summary>
+
+- **The metal sounds had the wrong notes in them.** Four of the six oscillators behind the cymbal and hi-hats were
+  about an octave too low. Three independent sets of recordings agree on the new values. The cowbell is retuned too.
+- **Claves, congas, toms and snare** now follow the recorded waveforms, attack included. The low thump that the claves
+  and congas had is gone.
+- **Rim shot:** rebuilt from the service manual's schematic, in both sound engines.
+- **Circuit Simulation:** the toms' tuning diodes were wired wrongly, so high TUNE settings distorted; now they stay
+  round like the real ones. The snare's snappy, maracas, cowbell, cymbal and hi-hats were corrected as well.
+- **Good to know:** existing projects will sound different, and the rim shot is quieter at the same LEVEL.
+
+</details>
+
+<details><summary><b>0.12.0</b></summary>
 
 - **Almost every sound is closer to a real TR-808.** They were measured against 24-bit, 96 kHz recordings of a real
   machine. As before, the recordings were only measured: everything is still synthesised.
