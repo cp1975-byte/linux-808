@@ -25,10 +25,16 @@ pub const TEMPO_MAX: f32 = 300.0;
 /// step above it adds 0.3 dB of drive into a saturator, so the top of the range distorts hard.
 pub const GAIN_CUT_DB_PER_STEP: f32 = 0.625;
 pub const GAIN_DRIVE_DB_PER_STEP: f32 = 0.3;
-/// Level each instrument saturates towards (voice units). In Roland's plug-in the quiet voices all
-/// flatten about 3.5 dB above the bass drum's normal peak; louder voices keep 3.5 dB above their own.
-/// Order: BD SD LT MT HT RS CP CB CY OH CH.
-pub const DRIVE_CEIL: [f32; INSTS] = [0.47, 0.47, 0.47, 0.47, 0.47, 0.47, 1.07, 0.51, 0.81, 0.64, 0.73];
+/// Where the output of a voice flattens, in the MASTER mix's units: 2.6 dB above the bass drum's normal peak, as
+/// in Roland's plug-in, where a full snare and the clap both stop there whatever GAIN is. With an accent it
+/// rises as the voice does, so that accents keep their size.
+pub const CEILING: f32 = 0.33;
+/// Straight up to about two thirds of the ceiling, then bends towards it.
+fn saturate(x: f32, ceiling: f32) -> f32 {
+    let r = x / ceiling;
+    let r2 = r * r;
+    x / (1.0 + r2 * r2).sqrt().sqrt()
+}
 
 /// GAIN knob (0..1) → its step, −128…127.
 pub fn gain_step(g: f32) -> f32 {
@@ -52,6 +58,22 @@ pub fn gain_drive(g: f32) -> f32 {
     let st = gain_step(g);
     if st > 0.0 { 10f32.powf(GAIN_DRIVE_DB_PER_STEP * st / 20.0) } else { 1.0 }
 }
+
+/// Level of each voice in the MASTER mix, dB, for the normal engine and for Circuit Simulation.
+/// Order: BD SD LT MT HT RS CP CB CY OH CH LC MC HC CL MA.
+///
+/// The hardware's MASTER output doesn't add its voices evenly: they reach the mixer through resistors on the
+/// jack board (service manual p.13), 22 k for BD, 33 k for SD, toms, RS and CP, 47 k for CB, CY and CH, 56 k for OH,
+/// which puts the metal 6.6 to 8.1 dB below the bass drum. These figures start from there and are then set so that
+/// the loudness (loudest 50 ms) against the bass drum, with every LEVEL alike, matches Roland's own plug-in.
+/// The sub outputs, like the hardware's separate jacks, come before the mix.
+const MIX_DB: [[f32; 16]; 2] = [
+    [0.0, 4.3, 3.0, 3.5, 3.0, 4.0, -4.8, -6.0, -6.5, -8.7, -7.5, -1.5, 0.0, -2.0, -1.6, -6.5],
+    [0.0, 3.0, 3.5, 4.0, 3.3, 4.0, -1.2, -4.8, -13.3, -14.0, -10.9, -1.5, 0.9, -2.3, -2.0, -9.0],
+];
+/// Where each instrument stands between the speakers in a new kit (0 left, 0.5 centre, 1 right).
+/// Slight, as on Roland's plug-in; the hardware's MASTER output is mono.
+const PAN: [f32; INSTS] = [0.5, 0.5, 0.40, 0.5, 0.60, 0.5, 0.5, 0.57, 0.43, 0.64, 0.64];
 
 /// Level of a weak beat compared with a normal step.
 pub const WEAK_LEVEL: f32 = 0.5;
@@ -184,7 +206,7 @@ impl Default for Kit {
     fn default() -> Self {
         Self {
             name: "Classic Kit".into(),
-            params: vec![VoiceParams::default(); INSTS],
+            params: PAN.iter().map(|&pan| VoiceParams { pan, ..VoiceParams::default() }).collect(),
             accent: 0.5,
             conga: [false; 3],
             claves: false,
@@ -1292,6 +1314,22 @@ impl Engine {
             gl[i] = g * a.cos() * std::f32::consts::SQRT_2;
             gr[i] = g * a.sin() * std::f32::consts::SQRT_2;
         }
+        let mut mix = [1.0f32; INSTS];
+        for (i, m) in mix.iter_mut().enumerate() {
+            let kit = &self.song.kit;
+            let k = match i {
+                2..=4 if kit.conga[i - 2] => 9 + i,
+                5 if kit.claves => 14,
+                6 if kit.maracas => 15,
+                _ => i,
+            };
+            *m = 10f32.powf(MIX_DB[self.song.options.circuit as usize][k] / 20.0);
+        }
+        let mut ceiling = [CEILING; INSTS];
+        for (i, c) in ceiling.iter_mut().enumerate() {
+            // Toms and congas are the loudest here and clean on the recordings, so they get more room.
+            *c *= if (2..=4).contains(&i) { 1.6 } else { 1.0 } / mix[i];
+        }
         let volume = self.song.volume * self.song.volume * 1.6;
         let age = self.song.options.age.clamp(0.0, 1.0);
         if age > 0.0 {
@@ -1400,12 +1438,7 @@ impl Engine {
                     }
                 };
                 draw += s.abs() * Supply::I_VOICE;
-                let s = if drive[idx] > 1.0 {
-                    let c = DRIVE_CEIL[idx];
-                    c * (s * drive[idx] / c).tanh()
-                } else {
-                    s
-                };
+                let s = if s == 0.0 { s } else { saturate(s * drive[idx], ceiling[idx] * v.ceiling) };
                 if use_subs {
                     let (sl, sr_) = &mut subs[SUB_OF[idx]];
                     if routed[idx] {
@@ -1416,8 +1449,8 @@ impl Engine {
                     sl[f] = 0.0;
                     sr_[f] = 0.0;
                 }
-                l += s * gl[idx];
-                r += s * gr[idx];
+                l += s * gl[idx] * mix[idx];
+                r += s * gr[idx] * mix[idx];
             }
             self.supply.step(dt, cap, draw);
             let l = soft_limit(l * volume);
@@ -1842,7 +1875,7 @@ mod tests {
     #[test]
     fn gain_matches_the_measured_curve() {
         // peak change against GAIN 0 measured on Roland's plug-in (CH, the least squashed)
-        let peak_at = |i: usize, step: f32| -> f32 {
+        let measure = |i: usize, step: f32| -> (f32, f32) {
             let mut song = Song::default();
             song.kit = Kit::default();
             song.kit.params[i].gain = (step + 128.0) / 255.0;
@@ -1851,8 +1884,10 @@ mod tests {
             e.hit(i, 1.0);
             let (mut l, mut r) = (vec![0.0f32; 24_000], vec![0.0f32; 24_000]);
             e.render_stereo(&mut l, &mut r);
-            l.iter().chain(r.iter()).fold(0.0f32, |m, s| m.max(s.abs()))
+            let peak = l.iter().chain(r.iter()).fold(0.0f32, |m, s| m.max(s.abs()));
+            (peak, (l.iter().chain(r.iter()).map(|s| s * s).sum::<f32>() / 48_000.0).sqrt())
         };
+        let peak_at = |i: usize, step: f32| measure(i, step).0;
         let db = |a: f32, b: f32| 20.0 * (a / b).log10();
         for i in 0..INSTS {
             let mid = peak_at(i, 0.0);
@@ -1861,8 +1896,9 @@ mod tests {
                 assert!((got - want).abs() < 0.6, "{:?} GAIN {step}: {got:.1} dB, measured {want}", INSTRUMENTS[i]);
             }
             assert_eq!(peak_at(i, -128.0), 0.0, "{:?}: GAIN -128 is silent", INSTRUMENTS[i]);
-            let top = db(peak_at(i, 127.0), mid);
-            println!("{:?}: GAIN +127 {top:+.1} dB peak", INSTRUMENTS[i]);
+            // The loud voices already touch the ceiling, so drive makes them denser rather than taller.
+            let top = db(measure(i, 127.0).1, measure(i, 0.0).1);
+            println!("{:?}: GAIN +127 {top:+.1} dB r.m.s.", INSTRUMENTS[i]);
             assert!(top > 1.0, "{:?}: GAIN +127 must be louder", INSTRUMENTS[i]);
         }
         assert!((gain_drive(1.0) - 10f32.powf(0.3 * 127.0 / 20.0)).abs() < 1e-3);

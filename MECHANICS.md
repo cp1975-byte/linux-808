@@ -90,6 +90,22 @@ rms difference in dB, over what lies within 45 dB of the loudest point. Two hits
 - Snare (p.9): Q48 is a swing-type VCA and Q49 a resonant high-pass (2.75 kHz).
 - Accent (p.4): the voicing board's trigger spans 7–14 V, not 4–14 V, for cowbell, cymbal and hi-hats.
 
+## Main mix, 0.14.0
+
+- The jack board mixes through R5 22 k (BD), 33 k (SD, toms, RS/CL, CP/MA), 47 k (CB, CY, CH) and 56 k (OH), so the metal
+  arrives 6.6 to 8.1 dB below the bass drum (p.13). Until 0.13.0 all voices were added evenly.
+- MIX_DB starts from that and is set so that the loudest 50 ms of each voice, against the bass drum, match Roland's plug-in
+  at equal LEVEL. Snare, toms and rim shot end up louder than the resistors alone would give.
+- In Roland's plug-in a full snare (+0.566, −0.566) and the clap (0.566) stop at the same peak, 2.6 dB above the bass
+  drum's (0.419): CEILING.
+- Check, the same two bars on both (share of the energy per band, dB):
+
+| | 30–120 Hz | 120–300 | 300–800 | 800–2.5 k | 2.5–6 k | 6–18 k |
+|---|---|---|---|---|---|---|
+| Roland's plug-in | −1.0 | −9.4 | −17.1 | −14.7 | −18.6 | −17.4 |
+| 0.13.0 | −1.4 | −13.8 | −18.4 | −10.8 | −16.1 | −9.4 |
+| 0.14.0 | −0.8 | −10.7 | −17.9 | −14.8 | −18.3 | −16.1 |
+
 Still different: the soft clippers (GAIN above the centre, limiter) are not oversampled.
 
 
@@ -316,9 +332,8 @@ Vpp row, and the decay times and frequencies land within 10 % and 3 % of the tab
 - Measured on Roland's plug-in (Wine + yabridge + REAPER, COMPARISON-ROLAND-PLUGIN.md). Below the
   centre each step cuts 0.625 dB, the same for every instrument: −10 dB at −16, −40 dB at −64, silent
   at −128. Above it each step adds about 0.3 dB of drive into a hard saturator; BD is nearly square
-  from +64. LINUX-8080 follows this curve (gain_cut / gain_drive). Each instrument saturates towards
-  DRIVE_CEIL: the quiet voices go to about 3.5 dB above the bass drum's normal peak, as in Roland's;
-  the louder ones go to 3.5 dB above their own.
+  from +64. LINUX-8080 follows this curve (gain_cut / gain_drive). Since 0.14.0
+  the saturator is always in the path, with one CEILING in the main mix for all voices (toms and congas get 4 dB more).
 - The "Drive" preset kits (GAIN raised to 158–247, LEVEL about halved) fit this.
 - PLAY strip in the edit window: A–H and pattern ◀ ▶ choose what plays while editing.
 

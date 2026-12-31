@@ -23,7 +23,20 @@ here only to describe what the software is modelled on.
 
 Click a version to open or close it.
 
-<details open><summary><b>0.13.0</b></summary>
+<details open><summary><b>0.14.0</b></summary>
+
+- **The mix is balanced like a TR-808's.** Cymbal, hi-hats, cowbell, clap and maracas were 5 to 9 dB too loud against the
+  bass drum, and the snare, toms and rim shot too quiet, which made everything sound thin and bright. The hardware mixes
+  its voices through different resistors (service manual p.13); the main output now follows that.
+- **Softer peaks:** the output of each voice now flattens gently at its loudest, as in Roland's plug-in. Accents keep
+  their size.
+- **A little stereo:** in new projects, toms, cymbal, hi-hats and cowbell sit slightly left or right. PAN is as before.
+- **Good to know:** existing projects will sound different, so check your LEVEL knobs. The separate outputs keep their old
+  levels.
+
+</details>
+
+<details><summary><b>0.13.0</b></summary>
 
 - **The metal sounds had the wrong notes in them.** Four of the six oscillators behind the cymbal and hi-hats were
   about an octave too low. Three independent sets of recordings agree on the new values. The cowbell is retuned too.

@@ -462,6 +462,8 @@ pub struct Voice {
     t: f32,
     gain: f32,
     drift: f32,
+    /// How much this hit's accent raises the level at which the output flattens (see the engine).
+    pub ceiling: f32,
     p: VoiceParams,
     f1: Biquad,
     f2: Biquad,
@@ -508,6 +510,7 @@ impl Voice {
             t: 0.0,
             gain: 0.0,
             drift: 1.0,
+            ceiling: 1.0,
             p: VoiceParams::default(),
             f1: Biquad::default(),
             f2: Biquad::default(),
@@ -575,6 +578,7 @@ impl Voice {
         let ratio = VPP_ACCENT[k] / VPP_NORMAL[k];
         let acc_mult = 1.0 + accent.clamp(0.0, 1.0) * (ratio - 1.0);
         self.gain = p.level * p.level * velocity;
+        self.ceiling = acc_mult;
         // The accent raises the trigger pulse, not a volume control behind the sound: about 4 V without
         // it, 4–14 V along the ACCENT knob (service manual p.4). Part of it goes in front of the
         // resonators and clippers (`drive`), where it also changes attack, pitch bend and saturation;
