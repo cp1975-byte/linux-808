@@ -34,6 +34,29 @@ The cymbal was fitted again in 0.11.1, against 25 recordings of another real mac
 positions, accented, individual output, 96 kHz). Knobs at 5: spectral centre 8044 Hz against 7991 Hz, time until
 only −20 dB of its energy is left 1151 against 1169 ms. In circuit mode: 7680 Hz and 1357 ms.
 
+## Fitted again in 0.12.0
+
+The other voices were fitted against the same set: one real machine, accented hits, individual outputs, 96 kHz. The
+bass drum was fitted to the waveforms themselves (25 recordings, average correlation about 0.98); the others to the
+energy in 7 to 14 frequency bands over time. The table gives the average difference between the spectra (rms over
+the bands within 30 dB of the total, knobs at 5 unless given).
+
+| Voice | 0.11.1 | 0.12.0 | Circuit, 0.11.1 | Circuit, 0.12.0 |
+|---|---|---|---|---|
+| Bass drum | 2.2 dB | 0.7 dB | 1.6 dB | 1.6 dB |
+| Snare | 2.1 dB | 1.0 dB | 5.7 dB | 1.6 dB |
+| Open hat | 3.0 dB | 1.2 dB | 2.5 dB | 2.0 dB |
+| Closed hat | 3.3 dB | 1.3 dB | 2.8 dB | 0.6 dB |
+| Cowbell | 4.8 dB | 1.4 dB | 4.2 dB | 1.1 dB |
+| Clap | 2.7 dB | 1.7 dB | 4.3 dB | 2.2 dB |
+| Claves | 5.1 dB | 2.1 dB | 1.4 dB | 1.4 dB |
+| Maracas | 3.8 dB | 0.8 dB | 3.2 dB | 3.3 dB |
+| Rim shot | 2.0 dB | 2.0 dB | 5.8 dB | 1.8 dB |
+
+The bass drum's time to −20 dB is now 42 / 256 / 527 ms at DECAY 0 / 5 / 10 (recordings: 40 / 286 / 572 ms). The
+machine measured earlier rang for 1122 ms at DECAY 10, so this differs a lot from one machine to another. The first
+table above describes the versions before 0.12.0.
+
 Still different: the soft clippers (GAIN above the centre, limiter) are not oversampled.
 
 
@@ -371,11 +394,11 @@ The recordings measured 172 Hz / 28.4 ms and 339.6 Hz / 9.0 ms.
 
 | Voice | Parts used | Not traced (measured or estimated) |
 |---|---|---|
-| Snare | C57 ∥ R189, R190 shaper; IC14 networks; VR8 TONE pot with its load; VR9/R199 → Q47 → C51, R184, C52, R185 → Q48 snappy VCA; C66/R201/C67/R202 high-pass; C69/R205 | noise level at Q48 |
+| Snare | C57 ∥ R189, R190 shaper; IC14 networks; VR8 TONE pot with its load; VR9/R199 → Q47 → C51, R184, C52, R185 → Q48 snappy VCA; C66/R201/C67/R202 high-pass; C69/R205 | noise level at Q48, and two poles that soften its top |
 | Toms / congas | C73/R226/R225 (+R224 conga) shapers with D56; C76, C78, C77 (and the MT/HT equivalents) switched by SW8–10; R231 + 1S188FM diodes + 500 Ω TUNING; the 820 k feedback buffer; C72/R219/R218 noise envelope; C74/R222/C75 noise filter; C81 coupling | pink-noise level and its filter; the diodes' Is / n |
 | Rim shot / claves | IC21 (4.7 nF, 1 M, 5.6 k) and IC20 (2.2 nF, 820 k, 1 k, +C118) networks with their shapers; R318/R320/R317 mix into Q62 (swing VCA, C120, R321); C125 → R326 | gate lengths (10.3 ms, 31 ms); weight of the R313 claves feedback (0.78) |
-| Clap / maracas | IC21 MFB band-pass (15 k, 10 k, 4.7 nF ×2, 100 k → 1.38 kHz, Q 2); BA662 OTA with R372/R382 and R383; C150/R378; maracas Q68 high-pass (1 nF ×2, 3.3 k, 68 k → 10.6 kHz) and the C135/R345 → Q67 → C134/R341 envelope | the clap's sawtooth and reverb envelope timing |
-| Cowbell | two HD14584 Schmitt oscillators (C6 22 nF, C5 18 nF, trimmed to 1.85 / 1.25 ms); R62/R63 dividers into C32/C33 and Q15/Q14 swing VCAs (R30/R32 470 k); IC2 centre from R24, R25, C28, C29 (862 Hz); C75 into VR5 | IC2's Q (1.9); the envelope shape |
+| Clap / maracas | IC21 MFB band-pass (15 k, 10 k, 4.7 nF ×2, 100 k → 1.38 kHz, Q 2, fitted to 912 Hz, Q 2.1); BA662 OTA with R372/R382 and R383; C150/R378; maracas Q68 high-pass (1 nF ×2, 3.3 k, 68 k → 10.6 kHz) and the C135/R345 → Q67 → C134/R341 envelope | the clap's sawtooth and reverb envelope timing |
+| Cowbell | two HD14584 Schmitt oscillators (C6 22 nF, C5 18 nF, trimmed to 1.85 / 1.25 ms); R62/R63 dividers into C32/C33 and Q15/Q14 swing VCAs (R30/R32 470 k); IC2 centre from R24, R25, C28, C29 (862 Hz); C75 into VR5 | IC2's centre (1.26 times the drawn one) and Q, what passes beside it, the envelope shape |
 | Cymbal | IC3 low (3.45 kHz) and high (7.10 kHz) bridged-T bands; Q16/Q17/Q18 swing VCAs; C38/R94 strike, C41 with VR2 + R93 ring; IC5 Sallen-Key high-passes (gain 2.77 and 2); VR4 TONE; Q25 path | the 2.4 M load on C41, the strike's length, the low band's high-pass and how TONE joins the filters (all fitted to recordings) |
 | Hi-hats | IC3 high band; Q27/Q30 swing VCAs (C67/C71, 2 M bias, R144/R142, 1.5 nF); C62 with VR3 + R134 ∥ R139 (OH); Sallen-Key high-passes (1.5 nF / 1 nF, 2.7 k, 68 k → 7.8 / 11.7 kHz); C80/R160 and C74/R162 | CH discharge path (R141 + R142) |
 

@@ -23,7 +23,22 @@ here only to describe what the software is modelled on.
 
 Click a version to open or close it.
 
-<details open><summary><b>0.11.1</b></summary>
+<details open><summary><b>0.12.0</b></summary>
+
+- **Almost every sound is closer to a real TR-808.** They were measured against 24-bit, 96 kHz recordings of a real
+  machine. As before, the recordings were only measured: everything is still synthesised.
+  - **Bass drum:** new attack and pitch fall, fitted to the waveforms of 25 recordings. It has more body under the click.
+  - **Snare:** fuller snappy, with the mid range that was missing.
+  - **Cowbell:** rings about twice as long, with the bright edge of the real one.
+  - **Hi-hats, claves, maracas, clap and toms:** tone and lengths corrected.
+- **Circuit Simulation:** the snare is no longer too bright, the rim shot has its body back, and the clap, cowbell,
+  maracas and hi-hats were corrected too.
+- **Good to know:** existing projects will sound different. The bass drum with DECAY at 10 is now about as long as on the
+  recorded machine, which is roughly half as long as before. For a longer one, use *Circuit Simulation*.
+
+</details>
+
+<details><summary><b>0.11.1</b></summary>
 
 - **A much better cymbal.** It was measured again against 25 recordings of a real TR-808, one for each combination of
   five TONE and five DECAY positions. As before, the recordings were only measured: the sound is still fully

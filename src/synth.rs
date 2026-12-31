@@ -419,16 +419,22 @@ pub const VPP_NORMAL: [f32; 16] = [3.5, 3.0, 3.5, 3.0, 3.5, 3.0, 6.0, 3.5, 3.5, 
 pub const VPP_ACCENT: [f32; 16] = [10.0, 10.0, 12.0, 11.0, 12.0, 10.0, 12.0, 12.0, 7.0, 7.0, 6.0, 12.0, 10.0, 12.0, 8.0, 5.0];
 /// How much louder than that the sharper attack makes a fully accented hit; taken back in `trigger`.
 /// Measured by the test `accent_follows_the_manual_and_changes_the_sound`.
-pub const ACCENT_OVER: [f32; 16] = [0.92, 1.13, 1.14, 1.13, 1.06, 1.01, 1.16, 1.28, 1.07, 1.02, 1.12, 1.08, 1.01, 1.02, 1.00, 1.00];
+pub const ACCENT_OVER: [f32; 16] = [0.96, 1.00, 1.01, 1.00, 1.02, 1.01, 1.16, 1.26, 1.07, 1.02, 1.12, 1.08, 1.01, 1.02, 0.84, 1.0];
 /// Volts → digital full scale.
 pub const VOLT: f32 = 0.25;
 /// Peak of each voice's raw waveform at default knobs (measured by the `raw_peaks` test),
 /// so that the output matches the Vpp table.
-pub const RAW_PEAK: [f32; 16] = [0.954, 1.386, 1.0, 0.903, 0.877, 1.197, 0.313, 0.67, 0.256, 0.122, 0.139, 0.948, 0.94, 0.976, 0.992, 0.836];
+pub const RAW_PEAK: [f32; 16] = [0.785, 1.688, 0.887, 0.911, 0.917, 1.197, 0.262, 0.221, 0.256, 0.052, 0.22, 0.948, 0.94, 0.976, 1.155, 0.872];
 
 /// Peak of each voice's circuit at default knobs without accent (volts; printed by the test
 /// `circuit_peaks`), so that the circuits are as loud as the manual's Vpp table. Same order as VPP_NORMAL.
-pub const CIRCUIT_PEAK: [f32; 16] = [3.704, 1.581, 2.323, 2.434, 2.484, 2.899, 0.619, 2.185, 9.008, 0.946, 0.545, 0.601, 0.599, 0.919, 5.855, 0.139];
+pub const CIRCUIT_PEAK: [f32; 16] = [3.704, 1.375, 2.323, 2.434, 2.484, 2.815, 0.272, 1.04, 9.008, 0.54, 0.295, 0.601, 0.599, 0.919, 5.855, 0.126];
+
+/// Where in its cycle the bass drum's ring starts, in radians.
+const BD_PHASE: f32 = 3.508;
+
+/// `drive` of the cowbell at full accent, as in the recording its levels were fitted to.
+const CB_ACCENT_DRIVE: f32 = 1.0 + 0.35 * (VPP_ACCENT[7] / VPP_NORMAL[7] - 1.0);
 
 /// `drive` of the cymbal at full accent, as in the recordings its levels were fitted to.
 const CY_ACCENT_DRIVE: f32 = 1.0 + 0.35 * (VPP_ACCENT[8] / VPP_NORMAL[8] - 1.0);
@@ -592,14 +598,16 @@ impl Voice {
         match self.inst {
             Inst::Bd => {
                 // The trigger adds to the resonator; it is not reset, so fast hits interact.
-                self.ring.c += 0.9 * self.drive;
+                // It starts part-way through a cycle, as the recordings do.
+                self.ring.c += 0.9 * BD_PHASE.cos() * self.drive;
+                self.ring.s += 0.9 * BD_PHASE.sin() * self.drive;
                 self.gap = if ringing { f32::NAN } else { 0.0 };
             }
             Inst::Sd => {
                 // Snappy: white noise, high-passed. The heads are struck in `next`, when the pulse ends.
                 self.struck = false;
-                self.f1 = Biquad::highpass(2000.0, 0.8, sr);
-                self.f2 = Biquad::lowpass(8500.0, 0.5, sr);
+                self.f1 = Biquad::highpass(2484.0, 1.39, sr);
+                self.f2 = Biquad::lowpass(7685.0, 0.66, sr);
             }
             Inst::Lt | Inst::Mt | Inst::Ht => {
                 // The trigger adds to whatever still rings.
@@ -609,7 +617,7 @@ impl Voice {
                 self.ring.s += a.sin() * self.drive;
                 // Low-passed noise mixed in as artificial reverberation (toms only).
                 if !ringing {
-                    self.f1 = Biquad::lowpass(450.0, 0.6, sr);
+                    self.f1 = Biquad::lowpass(493.0, 2.46, sr);
                 }
             }
             Inst::Rs => {
@@ -617,17 +625,21 @@ impl Voice {
             Inst::Cp => {
                 if alt {
                     // MA: white noise through the high-pass filter Q68.
-                    self.f1 = Biquad::bandpass(11500.0, 0.8, sr);
-                    self.f3 = Biquad::highpass(5500.0, 0.8, sr);
+                    self.f1 = Biquad::lowpass(12249.0, 1.59, sr);
+                    self.f3 = Biquad::highpass(5670.0, 0.44, sr);
                 } else {
                     // CP: white noise through the band-pass filter IC21, then two VCAs.
-                    self.f1 = Biquad::bandpass(1150.0, 1.35, sr);
-                    self.f3 = Biquad::lowpass(16000.0, 0.6, sr);
+                    self.f1 = Biquad::bandpass(973.0, 1.34, sr);
+                    self.f2 = Biquad::highpass(5963.0, 0.7, sr);
+                    self.f3 = Biquad::highpass(740.0, 0.7, sr);
                 }
             }
             Inst::Cb => {
                 // The two squares are mixed by the filter IC2.
-                self.f1 = Biquad::bandpass(880.0, 1.9, sr);
+                self.f1 = Biquad::bandpass(1106.0, 8.0, sr);
+                // What gets past it: the bright edge of the squares.
+                self.f2 = Biquad::highpass(3066.0, 0.7, sr);
+                self.f3 = Biquad::lowpass(9296.0, 0.6, sr);
             }
             Inst::Cy => {
                 // IC3 splits the metal into a low range and a high range; the high range is split again.
@@ -642,9 +654,10 @@ impl Voice {
             Inst::Oh | Inst::Ch => {
                 // High-range component of the metal, then the hi-hat filter (Q26 / Q31).
                 // The closed hat's filter sits higher than the open hat's.
-                let (centre, q, low) = if self.inst == Inst::Ch { (10500.0, 1.0, 8000.0) } else { (7300.0, 2.0, 6500.0) };
-                self.f1 = Biquad::bandpass(centre, q, sr);
-                self.f2 = Biquad::highpass(low, 0.7, sr);
+                let h = if self.inst == Inst::Ch { [13485.0, 4.0, 7305.0, 2.5, 5076.0, 0.59] } else { [7476.0, 3.90, 4514.0, 0.4, 4331.0, 0.4] };
+                self.f1 = Biquad::bandpass(h[0], h[1], sr);
+                self.f2 = Biquad::highpass(h[2], h[3], sr);
+                self.f3 = Biquad::highpass(h[4], h[5], sr);
             }
         }
     }
@@ -677,7 +690,6 @@ impl Voice {
         let sr = self.sr;
         let t = self.t;
         let p = self.p;
-        let pulse = if t < PULSE { 1.0 } else { 0.0 };
         // The resonators get a single unit impulse, so they ring with amplitude ~1.
         let imp = if t == 0.0 { 1.0 } else { 0.0 };
         let d = self.drift;
@@ -685,24 +697,26 @@ impl Voice {
             (self.cv.tick(bus.metal), t > 0.05 && self.cv.is_quiet())
         } else { match self.inst {
             Inst::Bd => {
-                // Bridged-T. While the trigger pulse is on (6 ms) it rings about three times higher.
-                // Then the pitch falls from 63 Hz to 50 Hz as the ring gets quieter; the
-                // service manual's 56 Hz is what the first cycles show.
+                // Bridged-T, fitted to the waveforms of 25 recordings of a real machine (five TONE by five
+                // DECAY positions). The pitch falls smoothly from about 80 Hz to 48 Hz: a quick drop while
+                // the trigger acts, a slow one as the ring gets quieter.
                 let k = tune_ext(p.tune) * d;
-                let tau = five(p.decay, [0.012, 0.050, 0.155, 0.270, 0.430]);
+                let tau = five(p.decay, [0.0174, 0.0711, 0.1076, 0.1533, 0.2220]);
                 let level = (self.ring.c * self.ring.c + self.ring.s * self.ring.s) / 0.81;
                 // An accented hit starts a little higher and clicks more.
                 let hard = self.drive.powf(1.5);
                 let bend = (level / hard).min(1.5 * self.drive.sqrt());
-                let f = if t < 0.006 { 166.0 } else { 50.0 * (1.0 + 0.29 * bend * env(t, 0.085)) };
-                let decay = if t < 0.012 { 1.0 } else { (-1.0 / (tau * sr)).exp() };
-                let y = self.ring.tick(f * k, decay, sr);
+                let f = 47.94 * (1.0 + 0.0064 * (p.decay - 0.5))
+                    * (1.0 + 0.032 * bend * env(t, 0.392) + 0.172 * env(t, 0.0337) + 0.480 * env(t, 0.00577));
+                let y = self.ring.tick(f * k, (-1.0 / (tau * sr)).exp(), sr);
                 // The transistor stage is not symmetrical: the lower half swings further.
                 let wave = y - 0.1 * y * y;
-                // TONE: a one-pole low-pass, from a dull thump to an audible click.
-                let a = 1.0 - (-TAU * five(p.tone, [480.0, 560.0, 950.0, 2000.0, 7000.0]) / sr).exp();
-                self.lp += a * (wave + pulse * 0.45 * self.drive * self.drive - self.lp);
-                ((self.lp * 0.6).tanh() / 0.6, t > 0.05 && level < 1e-7)
+                // The trigger is heard as a short push against the ring. TONE is a one-pole low-pass on
+                // both, from a dull thump to an audible click.
+                let push = (2.515 * env(t, 0.00144) - 0.087 * env(t, 0.0121)) * (1.0 - env(t, 0.00089));
+                let a = 1.0 - (-TAU * five(p.tone, [359.0, 830.0, 1909.0, 16000.0, 20000.0]) / sr).exp();
+                self.lp += a * (wave + push * self.drive * self.drive - self.lp);
+                ((self.lp * 0.493).tanh() / 0.493, t > 0.05 && level < 1e-7)
             }
             Inst::Sd => {
                 // Two bridged-T networks. During the pulse the output follows the trigger; when it
@@ -723,16 +737,16 @@ impl Voice {
                 let push = if t < SD_PULSE + 0.0002 {
                     let up = 1.0 - (-t / (0.00012 + 0.00028 * p.tone)).exp();
                     let off = ((SD_PULSE + 0.0002 - t) / 0.0002).clamp(0.0, 1.0);
-                    -(0.92 - 0.2 * p.tone) * up * off * self.drive * self.drive.sqrt()
+                    -(0.70 - 0.15 * p.tone) * up * off * self.drive * self.drive.sqrt()
                 } else {
                     0.0
                 };
                 let n = self.f2.process(self.f1.process(self.noise.next()));
-                // Snappy: a steady fall that quickens after 75 ms, on the knob's measured curve.
+                // Snappy: a steady fall that quickens after 63 ms, on the knob's measured curve.
                 let q = 2f32.powf((p.decay - 0.5) * 2.0) * (1.0 + 0.15 * (self.drive - 1.0));
                 let u = t / q;
-                let fall = (t / 0.0025).min(1.0) * env(u, five_lin(p.snappy, [0.028, 0.028, 0.030, 0.035, 0.041])) * env((u - 0.075).max(0.0), 0.060);
-                let snap = n * fall * five_lin(p.snappy, [0.0, 0.045, 0.37, 0.69, 1.0]) * SD_SNAP * self.drive;
+                let fall = (t / 0.0025).min(1.0) * env(u, five_lin(p.snappy, [0.0254, 0.0254, 0.0239, 0.0252, 0.0256])) * env((u - 0.0626).max(0.0), 0.120);
+                let snap = n * fall * five_lin(p.snappy, [0.0, 0.0936, 0.4892, 0.8437, 1.3280]) * SD_SNAP * self.drive;
                 ((low + high + push) * five_lin(p.tone, SD_LOUD) + snap, t > 0.8)
             }
             Inst::Lt | Inst::Mt | Inst::Ht => {
@@ -746,20 +760,29 @@ impl Voice {
                 // The ring starts away from zero; the edge of the pulse fills the gap, then its body is
                 // heard until it ends after 1.1 ms.
                 let edge = -skin.phase.to_radians().sin() * (-t / 0.00018).exp();
-                let body = skin.thump * (1.0 - (-t / 0.0002).exp()) * (-(t - 0.0011).max(0.0) / 0.0012).exp();
+                let off = (t - 0.0011).max(0.0);
+                let body = skin.thump * (1.0 - (-t / 0.0002).exp()) * if self.alt {
+                    (-off / 0.0012).exp()
+                } else {
+                    // The toms' pulse has a slower end that swings below zero: the push under the note.
+                    0.95 * ((-off / 0.0055).exp() - 0.516 * env(t, 0.013))
+                };
                 let reverb = if self.alt {
                     0.0
                 } else {
-                    self.f1.process(self.noise.next()) * 0.27 * env(t, tau * 1.3)
+                    self.f1.process(self.noise.next()) * 0.094 * env(t, tau * 3.0)
                 };
                 let out = ring + (edge + body * self.drive.sqrt() + reverb) * self.drive;
                 (out * five_lin(p.tune, SKIN_LOUD), t > tau * 8.0)
             }
             Inst::Rs => {
                 if self.alt {
-                    // Claves: one high-Q bridged-T, shut off after about 32 ms.
+                    // Claves: one high-Q bridged-T with the click of the trigger, shut off after about 32 ms. The
+                    // amplifier behind it bends the wave a little, which gives the wood its upper partials.
                     let f = 2422.0 * tune_ext(p.tune) * d;
-                    let ring = self.r1.tick(imp * self.drive, f, 0.010, sr);
+                    let x = self.r1.tick(imp * self.drive, f, 0.0107, sr) + self.drive * (0.976 * env(t, 0.00049) - 1.466 * env(t, 0.00011));
+                    let bent = |v: f32| ((v + 0.0413) * 0.439).tanh() / 0.439;
+                    let ring = bent(x) - bent(0.0);
                     (ring * (-(t - 0.031).max(0.0) / 0.0015).exp(), t > 0.05)
                 } else {
                     // Rim shot: two resonators hit the swing-type VCA so hard that it switches between
@@ -784,20 +807,21 @@ impl Voice {
             }
             Inst::Cp => {
                 if self.alt {
-                    // Maracas: the noise swells for about 22 ms and then stops at once.
+                    // Maracas: the noise swells for about 20 ms and then stops quickly.
                     let n = self.f3.process(self.f1.process(self.noise.next()));
-                    let len = tri(p.decay, 0.018, 0.0225, 0.027);
-                    let e = (t / len).min(1.0).powf(1.2) * (-(t - len).max(0.0) / 0.0013).exp();
+                    let len = tri(p.decay, 0.016, 0.0201, 0.024);
+                    let e = (t / len).min(1.0).powf(0.65) * (-(t - len).max(0.0) / 0.0032).exp();
                     (n * e * self.drive, t > 0.06)
                 } else {
-                    let n = self.f1.process(self.noise.next());
+                    let w = self.noise.next();
+                    let n = self.f3.process(self.f1.process(w)) + 0.008 * self.f2.process(w);
                     // Sawtooth VCA (IC22): three slaps 11.5 ms apart, then the main clap.
                     let u = if t < 0.0345 { t % 0.0115 } else { t - 0.0345 };
-                    let slap = if t < 0.0345 { env(u, 0.0045) } else { env(u, 0.013) };
+                    let slap = if t < 0.0345 { env(u, 0.0090) } else { env(u, 0.0242) };
                     // Reverb VCA (Q70): the long, quiet envelope behind it.
                     let k = 2f32.powf((p.decay - 0.5) * 2.0);
-                    let tail = if t < 0.0345 { 0.0 } else { 0.22 * env(u, 0.040 * k) + 0.03 * env(u, 0.2 * k) };
-                    (self.f3.process(n * (slap * self.drive.sqrt() + tail)) * self.drive, t > 1.5)
+                    let tail = if t < 0.0345 { 0.0 } else { 0.177 * env(u, 0.0251 * k) + 0.0343 * env(u, 0.580 * k) };
+                    (n * (slap * self.drive.sqrt() + tail) * self.drive, t > 1.5)
                 }
             }
             Inst::Cb => {
@@ -811,10 +835,15 @@ impl Voice {
                         + square(&mut self.ph2, METAL_FREQS[5] * k / sr, 0.5, &mut self.blep);
                     self.blep.next(sq)
                 };
-                // R82/C34 with C9: an abrupt drop right after the attack, then a long quiet tail.
+                // R82/C34 with C9: an abrupt drop right after the attack, then a long quiet tail. Levels and
+                // times are fitted to a recording.
                 let q = 2f32.powf((p.decay - 0.5) * 2.0);
-                let e = (t / 0.001).min(1.0) * (0.81 * env(t, 0.014 * q) * self.drive.sqrt() + 0.19 * env(t, 0.095 * q)) * self.drive;
-                (self.f1.process(sq) * e, t > 1.5)
+                // The recording is accented, and an accent hits the attack harder.
+                let strike = (self.drive / CB_ACCENT_DRIVE).sqrt();
+                let body = (1.0 - env(t, 0.0004)) * (1.5 * strike * env(t, 0.0102 * q) + 0.038 * env(t, 0.025 * q) + 0.306 * env(t, 0.145 * q));
+                let edge = (t / 0.0005).min(1.0) * (0.0788 * strike * env(t, 0.0099 * q) + 0.0174 * env(t, 0.145 * q));
+                let bright = self.f3.process(self.f2.process(sq));
+                ((self.f1.process(sq) * body + bright * edge) * self.drive, t > 2.0)
             }
             Inst::Cy => {
                 // Three bands. The low one swells in and rings longest; the high ones are a quick strike
@@ -839,11 +868,14 @@ impl Voice {
             }
             Inst::Oh | Inst::Ch => {
                 let m = bus.metal / 6.0;
-                let s = self.f2.process(self.f1.process(m));
+                let high = self.f2.process(m);
+                // The closed hat's filter also lets part of the high range straight through.
+                let past = if self.inst == Inst::Ch { 0.296 * high } else { 0.0 };
+                let s = self.f3.process(self.f1.process(high) + past);
                 let rise = (t / 0.0005).min(1.0);
                 let (e, end) = if self.inst == Inst::Ch {
                     let q = 2f32.powf((p.decay - 0.5) * 2.0);
-                    (env((t - 0.005).max(0.0), 0.0165 * q), 0.12 * q)
+                    (0.597 * env(t, 0.020 * q) + env((t - 0.0119).max(0.0), 0.0171 * q), 0.25 * q)
                 } else {
                     // The open hat fades slowly and then closes quickly at the end of its gate.
                     let end = five(p.decay, [0.105, 0.22, 0.385, 0.52, 0.61]);
@@ -1012,7 +1044,8 @@ mod tests {
         let cases: Vec<(Inst, bool, VoiceParams, f32, f32)> = vec![
             (Inst::Bd, false, d, 300.0, 0.0),
             (Inst::Bd, false, VoiceParams { decay: 0.0, ..d }, 50.0, 0.0),
-            (Inst::Bd, false, VoiceParams { decay: 1.0, ..d }, 800.0, 0.0),
+            // The manual gives 800 ms; the recorded machine the voice is fitted to rings for about 570.
+            (Inst::Bd, false, VoiceParams { decay: 1.0, ..d }, 570.0, 0.0),
             (Inst::Lt, false, d, 200.0, 90.0),
             (Inst::Mt, false, d, 130.0, 135.0),
             (Inst::Ht, false, d, 100.0, 187.3),
@@ -1036,7 +1069,7 @@ mod tests {
         }
     }
 
-    /// The bass drum falls to 50 Hz; its first cycles after the strike average the manual's 56 Hz.
+    /// The bass drum falls to about 48 Hz; its first cycles after the strike average the manual's 56 Hz.
     #[test]
     fn bass_drum_pitch_falls() {
         let x = render(Inst::Bd, false, VoiceParams { decay: 1.0, ..VoiceParams::default() });
@@ -1045,7 +1078,7 @@ mod tests {
         let (first, early, late) = (hz(0, 1), hz(0, 5), hz(20, 30));
         println!("bass drum: first cycle {first:.1} Hz, first five {early:.1} Hz, settled {late:.1} Hz");
         assert!((early / 56.0 - 1.0).abs() < 0.08);
-        assert!((late / 50.0 - 1.0).abs() < 0.03);
+        assert!((late / 48.5 - 1.0).abs() < 0.03);
         assert!(first > early && early > late);
     }
 
@@ -1127,6 +1160,7 @@ mod tests {
     /// ACCENT at full: as loud as the service manual says, and not just a louder copy.
     #[test]
     fn accent_follows_the_manual_and_changes_the_sound() {
+        let mut off = vec![];
         for k in 0..16 {
             let (inst, alt) = if k < 11 { (INSTRUMENTS[k], false) } else { ([Inst::Lt, Inst::Mt, Inst::Ht, Inst::Rs, Inst::Cp][k - 11], true) };
             let hit = |accent: f32| {
@@ -1141,7 +1175,10 @@ mod tests {
             let g = a.iter().zip(&b).map(|(x, y)| x * y).sum::<f32>() / a.iter().map(|x| x * x).sum::<f32>();
             let left = (a.iter().zip(&b).map(|(x, y)| (y - g * x).powi(2)).sum::<f32>() / b.iter().map(|y| y * y).sum::<f32>()).sqrt();
             println!("{k:2} {inst:?} alt={alt}: accent x{got:.2} (manual x{want:.2}), changed {:.1} %", left * 100.0);
-            assert!((got / want).log10().abs() * 20.0 < 0.5, "{inst:?} alt={alt} {got} vs {want}");
+            if (got / want).log10().abs() * 20.0 >= 0.5 {
+                off.push(format!("{inst:?} alt={alt} {got} vs {want}"));
+            }
         }
+        assert!(off.is_empty(), "{off:?}");
     }
 }

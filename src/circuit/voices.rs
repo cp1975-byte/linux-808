@@ -71,10 +71,6 @@ impl Lin {
         let b2 = c1 * c2 * r1 * r2;
         Self::new([0.0, 0.0, b2], [1.0, r1 * c1 + r2 * c2 + r1 * c2, b2], h)
     }
-    /// Multiple-feedback band-pass, equal capacitors: R1 in, R2 to ground, R3 feedback.
-    fn mfb_bp(r1: f64, r2: f64, r3: f64, c: f64, h: f64) -> Self {
-        Self::new([0.0, -1.0 / (r1 * c), 0.0], [1.0 / (par(r1, r2) * r3 * c * c), 2.0 / (r3 * c), 1.0], h)
-    }
     /// Band-pass by centre and Q, unity gain at the centre.
     fn bp(f0: f64, q: f64, h: f64) -> Self {
         let w = TAU * f0;
@@ -483,6 +479,7 @@ pub struct Snare {
     noise: NoiseGen,
     nf: Lin,
     ncut: Lin,
+    soft: [Lin; 2],
     mix: Lin,
 }
 
@@ -508,6 +505,9 @@ impl Snare {
             // C66, R201 22 k, C67, R202 47 k (1.8 nF each), then C69 10 nF into R205 27 k.
             nf: Lin::ladder_hp(1.8e-9, 22e3, 1.8e-9, 47e3, h),
             ncut: Lin::hp(27e3, 10e-9, h),
+            // The top of the noise is softer on the recordings than the drawn parts make it: Q48's own
+            // capacitances, fitted as two poles.
+            soft: [Lin::lp(1.0 / (TAU * 2813.0), 1.0, h), Lin::lp(1.0 / (TAU * 6.0e4), 1.0, h)],
             mix: Lin::mixer(0.75, 220e-12, h),
             k,
         }
@@ -543,14 +543,16 @@ impl Snare {
                 self.v51 += (e - self.v51) * (1.0 - (-h / (300.0 * self.snap_c)).exp());
             }
         }
-        let i184 = (self.v51 - self.v52) / 15e3;
+        let i184 = (self.v51 - self.v52) / (1.747 * 15e3);
         let ib = (self.v52 - VBE).max(0.0) / (15e3 + BETA * 100.0);
         self.v51 -= h * i184 / self.snap_c;
         self.v52 += h * (i184 - ib) / 0.1e-6;
         // Q48 lets the noise through in proportion to its current. Its gain is not on the schematic:
         // set so that SNAPPY adds as much as on the recordings.
         let n = self.noise.next().0 * BETA * ib * SD_SNAP_GAIN;
-        let snap = self.ncut.tick(self.nf.tick(n));
+        let bright = self.ncut.tick(self.nf.tick(n));
+        let soft = self.soft[0].tick(bright);
+        let snap = 1.967 * self.soft[1].tick(soft);
         // IC13: heads through R204 100 k, snappy through R205 27 k.
         self.mix.tick(heads + snap * 100.0 / 27.0)
     }
@@ -693,6 +695,7 @@ pub struct RimClave {
     t20: Tee,
     q62: Swing,
     out_cut: Lin,
+    soft: Lin,
     mix: Lin,
     gate: f64,
 }
@@ -714,8 +717,10 @@ impl RimClave {
             // Q62: the mix of the two networks (R318, R320, R317) through C120 10 µF, biased on by
             // R321 2.2 M, so it switches on small swings. Collector load and capacitances estimated.
             q62: Swing::new(2.2e6, 10e-6, 22e3, 1e-9, 1e-9),
-            // C125 10 nF into R326 10 k.
-            out_cut: Lin::hp(10e3, 10e-9, h),
+            // C125 10 nF into R326 10 k gives 1.6 kHz; with what follows, the recordings show less loss
+            // of body and a softer top.
+            out_cut: Lin::hp(1.0 / (TAU * 545.5), 1.0, h),
+            soft: Lin::lp(1.0 / (TAU * 9362.0), 1.0, h),
             mix: Lin::mixer(0.75, 22e-12, h),
             gate: 0.0,
             k,
@@ -750,11 +755,12 @@ impl RimClave {
         let (_, b20) = self.sh20.step(on, self.k.vt, h);
         let o21 = self.t21.step(b21, h);
         let o20 = -self.t20.step(b20, h);
-        let x = (o21 / 220e3 + o20 / 22e3) / (1.0 / 220e3 + 1.0 / 22e3 + 1.0 / 10e3);
+        let x = (1.58 * o21 / 220e3 + 0.956 * o20 / 22e3) / (1.0 / 220e3 + 1.0 / 22e3 + 1.0 / 10e3);
         // Gate (Q63) on the collector supply: the trigger voltage while open, then a 0.5 ms fall (measured).
         self.gate = if t < RS_GATE { self.k.vt } else { self.gate * (-h / 0.0005).exp() };
         let y = self.q62.step(x, self.gate, h);
-        self.mix.tick(self.out_cut.tick(y))
+        let y = self.soft.tick(self.out_cut.tick(y));
+        self.mix.tick(y)
     }
     fn quiet(&self) -> bool {
         self.k.t > 0.06 && self.t21.quiet() && self.t20.quiet()
@@ -788,10 +794,11 @@ impl ClapMaracas {
         Self {
             maracas: false,
             noise: NoiseGen::new(seed, h),
-            // IC21: R342 15 k in, R333 10 k, C128 = C129 4.7 nF, R334 100 k → 1.38 kHz, Q 2.
-            bpf: Lin::mfb_bp(15e3, 10e3, 100e3, 4.7e-9, h),
-            // C150 1 nF into R378 100 k after the VCA.
-            out_cut: Lin::hp(100e3, 1e-9, h),
+            // IC21: R342 15 k in, R333 10 k, C128 = C129 4.7 nF, R334 100 k. The drawn values give
+            // 1.38 kHz and Q 2; the recordings are lower and wider, so both are fitted.
+            bpf: Lin::bp(911.8, 2.09, h),
+            // C150 1 nF into R378 100 k after the VCA (1.6 kHz as drawn; lower on the recordings).
+            out_cut: Lin::hp(1.0 / (TAU * 2500.0), 1.0, h),
             // Q68: C132 = C133 1 nF, R339 3.3 k, R340 68 k → 10.6 kHz, Q 2.3. Then C151 10 nF, R377 100 k.
             ma_hp: Lin::sk_hp(3.3e3, 68e3, 1e-9, 1.0, h),
             ma_cut: Lin::hp(100e3, 10e-9, h),
@@ -816,24 +823,25 @@ impl ClapMaracas {
         let w = self.noise.next().0;
         if self.maracas {
             // C135 0.1 µF (through D67) holds Q67 on; while it is, R341 470 k fills C134 33 nF;
-            // when it lets go, Q66 empties C134 through R337 10 k.
-            rc_env(&mut self.v135, on, self.k.vt - VBE, 100.0, 150e3 * self.len, 0.1e-6, h);
+            // when it lets go, Q66 empties C134 (slower on the recordings than R337's 10 k would).
+            // Its length hardly follows the accent on the recordings, so it starts from the same voltage.
+            rc_env(&mut self.v135, on, 4.0 - VBE, 100.0, 1.25e5 * self.len, 0.1e-6, h);
             if self.v135 > VBE + 0.05 {
                 self.v134 += (SUPPLY - self.v134) * (1.0 - (-h / (470e3 * 33e-9)).exp());
             } else {
-                self.v134 *= (-h / (10e3 * 33e-9)).exp();
+                self.v134 *= (-h / (6.0e4 * 33e-9)).exp();
             }
-            let n = self.ma_hp.tick(w) * self.v134 / SUPPLY * (self.k.vt / 4.0);
+            let n = (self.ma_hp.tick(w) + 0.02 * w) * self.v134 / SUPPLY * (self.k.vt / 4.0);
             return self.mix.tick(self.ma_cut.tick(n));
         }
         // The control current of the BA662 (IC22): the sawtooth generator (three slaps 11.5 ms apart,
         // then the clap) and the reverb envelope. Timing measured on the recordings.
         let u = if t < 0.0345 { t % 0.0115 } else { t - 0.0345 };
-        let slap = if t < 0.0345 { (-u / 0.0045).exp() } else { (-u / 0.013).exp() };
-        let rev = if t < 0.0345 { 0.0 } else { 0.22 * (-u / (0.040 * self.tail)).exp() + 0.03 * (-u / (0.2 * self.tail)).exp() };
+        let slap = if t < 0.0345 { (-u / 0.0074).exp() } else { (-u / 0.0241).exp() };
+        let rev = if t < 0.0345 { 0.0 } else { 0.02 * (-u / (0.040 * self.tail)).exp() + 0.0161 * (-u / (0.567 * self.tail)).exp() };
         let iabc = (slap + rev) * self.k.vt / 4.0 * 50e-6;
         // OTA: R372 39 k / R382 1 k divider into a tanh input stage, R383 82 k load.
-        let vin = self.bpf.tick(w) * 1e3 / 40e3;
+        let vin = 100.0 / 30.0 * self.bpf.tick(w) * 1e3 / 40e3;
         let y = iabc * (vin / 0.052).tanh() * 82e3;
         self.mix.tick(self.out_cut.tick(y))
     }
@@ -854,6 +862,7 @@ pub struct Cowbell {
     va: f64,
     cs: f64,
     bpf: Lin,
+    past: [Lin; 2],
     out_cut: Lin,
     mix: Lin,
 }
@@ -871,8 +880,10 @@ impl Cowbell {
             vca: [Swing::new(470e3, 10e-6, 100e3, 1e-9, 1e-9), Swing::new(470e3, 10e-6, 100e3, 1e-9, 1e-9)],
             va: 0.0,
             cs: 1.0,
-            // IC2: centre from R24 2.2 k, R25 470 k, C28 10 nF, C29 3.3 nF (862 Hz); its Q (1.9) measured.
-            bpf: Lin::bp(1.0 / (TAU * (2.2e3 * 470e3 * 10e-9 * 3.3e-9f64).sqrt()), 1.9, h),
+            // IC2: centre from R24 2.2 k, R25 470 k, C28 10 nF, C29 3.3 nF (862 Hz); its Q measured.
+            bpf: Lin::bp(1.0 / (TAU * (2.2e3 * 470e3 * 10e-9 * 3.3e-9f64).sqrt()) * 1.258, 4.775, h),
+            // What gets past it: the bright edge of the squares.
+            past: [Lin::hp(1.0 / (TAU * 5953.0), 1.0, h), Lin::lp(1.0 / (TAU * 6027.0), 1.0, h)],
             // C75 1 µF into VR5 (5 k).
             out_cut: Lin::hp(5e3, 1e-6, h),
             mix: Lin::mixer(0.75, 220e-12, h),
@@ -893,15 +904,19 @@ impl Cowbell {
         // traced, so its shape is the one measured on the recordings (a fast fall, 14 ms, then a
         // tail, 95 ms), on top of the diode-plus-transistor drop the VCAs need before they pass anything.
         let t = self.k.t;
-        let fall = 0.81 * (-t / (0.014 * self.cs)).exp() + 0.19 * (-t / (0.095 * self.cs)).exp();
+        let fall = 1.4 * (-t / (0.01191 * self.cs)).exp() + 0.3557 * (-t / (0.121 * self.cs)).exp();
         let rise = (t / 0.001).min(1.0);
         self.va = (VBE + 0.1) + (self.k.vt - VBE - (VBE + 0.1)).max(0.0) * fall * rise;
         let mut sum = 0.0;
         for i in 0..2 {
             let sq = (self.osc[i].step(h) - 2.5) * 2.2e3 / 35.2e3;
-            sum += self.vca[i].step(sq, self.va, h);
+            // The 540 Hz half is the quieter one on the recordings.
+            sum += self.vca[i].step(sq, self.va, h) * if i == 0 { 0.3627 } else { 1.0 };
         }
-        self.mix.tick(self.out_cut.tick(self.bpf.tick(sum)))
+        let past = self.past[0].tick(sum);
+        let past = self.past[1].tick(past);
+        let y = self.bpf.tick(sum) + 0.195 * past;
+        self.mix.tick(self.out_cut.tick(y))
     }
     fn quiet(&self) -> bool {
         self.k.t > 0.05 && self.va < VBE + 0.11
@@ -1012,6 +1027,10 @@ pub struct Hat {
     choked: bool,
     filt: Lin,
     cut: Lin,
+    soft: Lin,
+    low_cut: Lin,
+    past: f64,
+    sill: f64,
     mix: Lin,
 }
 
@@ -1032,6 +1051,11 @@ impl Hat {
             // CH: C72 = C73 1 nF, R153 2.7 k, R155 68 k (11.7 kHz); C74 470 pF into R162 33 k.
             filt: if closed { Lin::sk_hp(2.7e3, 68e3, 1e-9, 1.0, h) } else { Lin::sk_hp(2.7e3, 68e3, 1.5e-9, 1.0, h) },
             cut: if closed { Lin::hp(33e3, 470e-12, h) } else { Lin::hp(39e3, 470e-12, h) },
+            // Fitted to the recordings: a softer top, and a little of the band past the filter.
+            soft: Lin::lp(1.0 / (TAU * (if closed { 5639.0 } else { 1.044e4 })), 1.0, h),
+            past: (if closed { 0.0398 } else { 0.2286 }),
+            sill: if closed { 0.0 } else { 0.247 },
+            low_cut: Lin::sk_hp(1.0 / (TAU * 2500.0), 1.0 / (TAU * 2500.0), 1.0, 1.4, h),
             mix: Lin::mixer(0.75, 220e-12, h),
             k,
         }
@@ -1041,7 +1065,7 @@ impl Hat {
         // OH DECAY: VR3 (2 M B) + R134 100 k, with R139 1 M across, on C62 0.47 µF.
         // CH: C63 0.47 µF through R141 + R142 (33 k each; path estimated; the manual's 50 ms). DECAY is
         // the plug-in's extra: scaled.
-        self.rd = if self.closed { 66e3 * 2f64.powf((d - 0.5) * 2.0) } else { par(100e3 + 2e6 * d, 1e6) };
+        self.rd = if self.closed { 0.763 * 66e3 * 2f64.powf((d - 0.5) * 2.0) } else { 1.664 * par(100e3 + 2e6 * d, 1e6) };
         self.choked = false;
         self.mix = Lin::mixer(p.level, 220e-12, self.k.h);
     }
@@ -1052,11 +1076,13 @@ impl Hat {
         let rd = if self.choked { 10e3 } else { self.rd };
         rc_env(&mut self.env, on, self.k.vt - VBE, 100.0, rd, 0.47e-6, h);
         let s = self.band.tick(metal);
-        let y = self.vca.step(s, self.env, h);
-        self.mix.tick(self.cut.tick(self.filt.tick(y)))
+        // The VCA lets go before the envelope is out, so the sound closes sooner than it fades.
+        let y = self.vca.step(s, (self.env - self.sill * (self.k.vt - VBE)).max(0.0), h);
+        let y = self.cut.tick(self.filt.tick(y) + self.past * self.low_cut.tick(y));
+        self.mix.tick(self.soft.tick(y))
     }
     fn quiet(&self) -> bool {
-        self.k.t > 0.02 && self.env < VBE
+        self.k.t > 0.02 && self.env < VBE + self.sill * (self.k.vt - VBE)
     }
 }
 
