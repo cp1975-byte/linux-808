@@ -2,8 +2,8 @@
 
 Patterns and kits written from scratch for LINUX-8080 in the style of 1980s Los Angeles electro-funk
 (fast 808 grooves, syncopated kicks, claps on the backbeat, running 16th hats, cowbell hooks, tom
-rolls). Nothing here is taken from another product's banks. "Nile Electro" is the exception to "from scratch":
-its rhythm and tempo follow a 1984 electro record, worked out by measurement; no audio of it is used.
+rolls). Nothing here is taken from another product's banks. "Nile Electro" 1-3 are the exception to "from scratch":
+their rhythms and tempo follow a 1984 electro record, worked out by measurement; no audio of it is used.
 
 Step letters: . off, x on, w weak, f flam, 2/3/4 sub-step hits.
 Row order: BD SD LT MT HT RS CP CB CY OH CH ACC.
@@ -132,19 +132,32 @@ P.append(pattern("Robot Talk", 120.0, 0.0, 0.5,
     {"CB": "x.x...x.x.x...x.", "AC": "x..............."}))
 
 
-# 32 steps per pair (AB mode). A+B groove, C+D bare hats so the accent trigger fills the gaps, E+F with cowbell.
-KICK = ("x.....x.........", "x.....x...x..x..")
+# "Nile Electro" 1-3: every bar of the record was transcribed on its own: kicks by matching their wave, hats, cowbell
+# and trigger clicks by their bands, and the bars of each section compared with each other.
+# 32 steps per pair (AB mode); Shift-click two pairs to chain them where the record's cycle is four bars.
 BACK, TRIG = "....x.......x...", "x.xxx.xxx.xxx.xx"
+# GAPPED: hats on steps 6 and 14 would be hidden under the snare; they are taken to rest like steps 2 and 10
+SIXTEENTHS, GAPPED, EIGHTHS = "x" * 16, TRIG, "x.x.x.x.x.x.x.x."
+BELL1, BELL2 = "x.x.xx.xx.xxxxx.", "x.x.xxx.x.xx.xx."
+MAIN = ("x.....x.........", "x.....x...x..x..")
+SONG = ("x.....x...x..x..", "x.....x...x...x.", "x.....x...x..x..", "x.....x...x.....")
+BREAK = ("x.....x.x.....xx", "..x..x..x.x..x..")
+# the last part has an echo two steps behind the kick, half as loud: weak steps
+PUMP = ("x.x.w...x.w.x.w.", "..x.w...x.w.x.w.")
+ROLL = ("x.x.w...x.w.x.wx", ".wx.x.w..xxwx.wx", ".wx.w...x.w.x.wx", ".wx.x.w..xxwx.w.")
+END = (".wx.w...x.w.....", "..x.w...x.w.x.wx")
 
 
-def nile(kick, hats, bell=EMPTY):
-    return var({"BD": kick, "SD": BACK, "CP": BACK, "CH": hats, "CB": bell, "AC": TRIG})
+def nile(name, bars, trig):
+    """bars: (kicks, hats, cowbell, accent) for each pair or group of bars."""
+    vs = [var({"BD": k, "SD": BACK, "CP": BACK, "CH": hats, "CB": bell, "AC": acc}) for ks, hats, bell, acc in bars for k in ks]
+    assert len(vs) == 8
+    P.append({"name": name, "scale": "Sixteenth", "tempo": 127.1, "shuffle": 0.0, "accent": 0.25, "ab": True, "trig": trig, "vars": vs})
 
 
-P.append({"name": "Nile Electro", "scale": "Sixteenth", "tempo": 127.1, "shuffle": 0.0, "accent": 0.3,
-          "ab": True, "trig": True,
-          "vars": [nile(k, h, b) for h, b in [("x.xwx.xwx.xwx.xw", EMPTY), ("x.x.x.x.x.x.x.x.", EMPTY),
-                                              ("x.xwx.xwx.xwx.xw", "x.x.xx.xx.xx.xx.")] for k in KICK]})
+nile("Nile Electro", [(MAIN, SIXTEENTHS, EMPTY, TRIG), (SONG, GAPPED, EMPTY, TRIG), (BREAK, EIGHTHS, EMPTY, TRIG)], True)
+nile("Nile Electro 2", [(MAIN, SIXTEENTHS, BELL1, TRIG), (SONG, GAPPED, BELL2, TRIG), (MAIN, EMPTY, EMPTY, EMPTY)], True)
+nile("Nile Electro 3", [(PUMP, SIXTEENTHS, EMPTY, EMPTY), (ROLL, SIXTEENTHS, EMPTY, TRIG), (END, SIXTEENTHS, EMPTY, TRIG)], False)
 
 
 def p(level=0.8, tune=0.5, tone=0.5, decay=0.5, snappy=0.5, gain=0.5, pan=0.5):
@@ -167,7 +180,8 @@ K = [
     kit("Long Tail", {"BD": dict(level=0.9, tune=0.4, decay=1.0, tone=0.35, gain=0.62), "SD": dict(decay=0.6, snappy=0.7), "CY": dict(decay=0.9, tone=0.6), "OH": dict(decay=0.6)}),
     kit("Tight Pop", {"BD": dict(level=0.85, decay=0.35, tone=0.75), "SD": dict(tone=0.7, snappy=0.6, decay=0.3), "CH": dict(level=0.75, decay=0.3), "OH": dict(decay=0.25), "CB": dict(level=0.65)}),
     kit("Rimshot Funk", {"BD": dict(level=0.88, tune=0.42, decay=0.75), "RS": dict(level=0.85, pan=0.4), "CP": dict(level=0.8), "CH": dict(level=0.7, pan=0.6), "OH": dict(decay=0.35, pan=0.6)}, maracas=True),
-    kit("Nile Trigger", {"BD": dict(level=1.0, decay=0.36, tone=0.95), "SD": dict(level=0.84, snappy=0.9, decay=1.0), "CP": dict(level=0.47), "CB": dict(level=0.45), "CH": dict(level=0.45)}, accent=0.3),
+    # balanced against the record, band by band
+    kit("Nile Trigger", {"BD": dict(level=0.65, decay=0.75, tone=0.36), "SD": dict(level=1.0, tone=0.12, snappy=0.1, decay=0.65), "CP": dict(level=0.65), "CB": dict(level=0.48), "CH": dict(level=0.24, gain=0.56)}, accent=0.25),
 ]
 
 json.dump({"name": "LA Electro", "patterns": P, "kits": K}, open(sys.argv[1], "w"), separators=(",", ":"))

@@ -23,7 +23,24 @@ here only to describe what the software is modelled on.
 
 Click a version to open or close it.
 
-<details open><summary><b>0.16.0</b></summary>
+<details open><summary><b>0.17.0</b></summary>
+
+- **"Nile Electro" is now three patterns**, numbers 17 to 19 in the LA Electro bank, worked out bar by bar:
+
+  | Pattern | A+B | C+D, E+F | G+H |
+  |---|---|---|---|
+  | Nile Electro | opening groove | main groove, 4 bars | break with 8th-note hats |
+  | Nile Electro 2 | cowbell, first line | main groove with the second cowbell line, 4 bars | kick and snare alone |
+  | Nile Electro 3 | 8th-note kicks | rolling kicks, 4 bars | ending |
+
+  For the 4-bar ones click C, then Shift-click E.
+- **The "Nile Trigger" kit is balanced again** to suit the current sound.
+
+To get them, load the bank again: LIST → Load… → LA Electro.
+
+</details>
+
+<details><summary><b>0.16.0</b></summary>
 
 - **Stand-alone app for Windows.** LINUX-8080 now runs without a DAW on Windows too, as it did on Linux. It plays through
   the default sound device, follows it when you change it, and listens to your MIDI devices. The installer puts it in the

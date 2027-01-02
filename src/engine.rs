@@ -1750,7 +1750,7 @@ mod tests {
         assert_eq!(s.patterns[0].name, "Freeway Funk");
         assert_eq!(s.tempo, 126.0);
         assert_eq!(s.kits[0].name, "Electro Boom");
-        assert_eq!(s.patterns.iter().filter(|p| p.tempo.is_some()).count(), 17);
+        assert_eq!(s.patterns.iter().filter(|p| p.tempo.is_some()).count(), 19);
         let mut e = Engine::new(s, 48_000.0);
         e.start();
         let (mut l, mut r) = (vec![0.0; 48_000], vec![0.0; 48_000]);

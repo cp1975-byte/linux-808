@@ -404,9 +404,10 @@ Every panel and control of the original was listed and checked against LINUX-808
 
 - "LA Electro": 16 patterns (A groove, B variation, C fill, D break) and 8 kits, written from
   scratch for LINUX-8080 in the style of 1980s Los Angeles electro-funk (tools/make_la_electro.py).
-  A 17th pattern, "Nile Electro", with a ninth kit, follows the rhythm and tempo of a 1984 electro record, worked
-  out by measurement. It plays in AB mode and switches the accent trigger on; picking another pattern brings the
-  earlier trigger settings back.
+  Patterns 17 to 19, "Nile Electro" 1 to 3, with a ninth kit, follow the rhythms and tempo of a 1984 electro record,
+  worked out bar by bar by measurement. They play in AB mode. The first two switch the accent trigger on; picking
+  another pattern brings the earlier trigger settings back. Hats right after the snare are hidden on the record, so
+  steps 6 and 14 are a guess. The weak kicks in the third pattern stand for an echo on the record.
   Nothing in it comes from the original's banks. It ships in every build, including the public
   packages, under BANK → Load… → "LINUX-8080's own banks" (and BANK ◀ ▶).
 
