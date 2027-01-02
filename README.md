@@ -30,9 +30,9 @@ Click a version to open or close it.
   | Pattern | A+B | C+D, E+F | G+H |
   |---|---|---|---|
   | Nile Electro | opening groove | main groove, 4 bars | break with 8th-note hats |
-  | Nile Electro 2 | cowbell, first line | main groove with the second cowbell line, 4 bars | kick and snare alone |
+  | Nile Electro 2 | cowbell, first line | main groove with the second cowbell line, 4 bars | snare alone |
   | Nile Electro 3 | 8th-note kicks | rolling kicks, 4 bars | ending |
-  | Nile Electro 4 | verse, no accents | busy kicks, 4 bars | snare alone |
+  | Nile Electro 4 | verse, soft hats | busy kicks, 4 bars | kick and snare alone |
 
   For the 4-bar ones click C, then Shift-click E.
 - **The "Nile Trigger" kit is balanced again** to suit the current sound, and the accent trigger comes in quieter.
