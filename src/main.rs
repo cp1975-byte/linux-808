@@ -1,6 +1,11 @@
 //! LINUX-8080 stand-alone app (the same engine and panel as the plug-in).
 
+// no console window next to the app on Windows
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
+#[cfg_attr(windows, path = "audio_win.rs")]
 mod audio;
+#[cfg_attr(windows, path = "midi_win.rs")]
 mod midi;
 
 use eframe::egui;
@@ -10,6 +15,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 fn save_path() -> PathBuf {
+    if let (true, Some(dir)) = (cfg!(windows), std::env::var_os("APPDATA")) {
+        return PathBuf::from(dir).join("LINUX-8080").join("song.json");
+    }
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
@@ -157,6 +165,9 @@ fn main() -> eframe::Result<()> {
         .with_title("LINUX-8080 — Analog Rhythm Machine")
         .with_inner_size([1200.0, (if open_edit { 1214.0 } else { 940.0 } - if compact { 118.0 + if open_edit { 0.0 } else { 48.0 } } else { 0.0 }) * 0.75])
         .with_min_inner_size([800.0, 470.0]);
+    if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../packaging/linux8080.png")) {
+        viewport = viewport.with_icon(icon);
+    }
     if screenshot.is_some() {
         viewport = viewport.with_active(false);
         #[cfg(target_os = "windows")]

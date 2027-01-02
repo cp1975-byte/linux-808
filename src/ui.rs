@@ -1811,6 +1811,8 @@ fn popups(ctx: &egui::Context, song: &mut Song, snap: &Snap, view: &mut View, ho
                         });
                         ui.weak("MIDI notes play the sounds (36 BD, 38 SD …); 24–31 pick A–H, 32 start, 33 stop.");
                     });
+                    // (on Windows the installer does this)
+                    #[cfg(not(windows))]
                     section(ui, "Use it in your DAW", |ui| {
                         row(ui, "VST3 + CLAP", |ui| {
                             if ui.button("Install plug-in for my DAW").clicked() {
@@ -1949,11 +1951,11 @@ fn popup_frame(ctx: &egui::Context, title: &str, subtitle: &str, width: f32, ope
                 ui.label(egui::RichText::new(title).size(21.0).strong().color(INK));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let (r, close) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::click());
-                    let bg = if close.hovered() { Color32::from_rgb(70, 72, 73) } else { Color32::TRANSPARENT };
+                    let bg = if close.hovered() { Color32::from_rgb(200, 40, 40) } else { Color32::from_rgb(84, 86, 88) };
                     ui.painter().rect_filled(r, 6.0, bg);
                     let c = r.center();
                     let k = 6.0;
-                    let st = Stroke::new(1.8, if close.hovered() { INK } else { GREY_BOX });
+                    let st = Stroke::new(2.0, Color32::from_rgb(240, 240, 240));
                     ui.painter().line_segment([c + Vec2::new(-k, -k), c + Vec2::new(k, k)], st);
                     ui.painter().line_segment([c + Vec2::new(-k, k), c + Vec2::new(k, -k)], st);
                     let close = close.on_hover_text("Close (Esc)");
@@ -2350,6 +2352,7 @@ fn bank_row(ui: &mut egui::Ui, song: &mut Song, view: &mut View) {
 
 /// Copy the plug-in next to this program into the standard Linux plug-in folders
 /// (~/.vst3 and ~/.clap), where DAWs look for them.
+#[cfg(not(windows))]
 pub fn install_plugin() -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let dir = exe.parent().ok_or("no program folder")?;
