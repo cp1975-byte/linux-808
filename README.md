@@ -23,18 +23,19 @@ here only to describe what the software is modelled on.
 
 Click a version to open or close it.
 
-<details open><summary><b>0.17.0</b></summary>
+<details open><summary><b>0.18.0</b></summary>
 
-- **"Nile Electro" is now three patterns**, numbers 17 to 19 in the LA Electro bank, worked out bar by bar:
+- **"Nile Electro" is now four patterns**, numbers 17 to 20 in the LA Electro bank, worked out bar by bar:
 
   | Pattern | A+B | C+D, E+F | G+H |
   |---|---|---|---|
   | Nile Electro | opening groove | main groove, 4 bars | break with 8th-note hats |
   | Nile Electro 2 | cowbell, first line | main groove with the second cowbell line, 4 bars | kick and snare alone |
   | Nile Electro 3 | 8th-note kicks | rolling kicks, 4 bars | ending |
+  | Nile Electro 4 | verse, no accents | busy kicks, 4 bars | snare alone |
 
   For the 4-bar ones click C, then Shift-click E.
-- **The "Nile Trigger" kit is balanced again** to suit the current sound.
+- **The "Nile Trigger" kit is balanced again** to suit the current sound, and the accent trigger comes in quieter.
 
 To get them, load the bank again: LIST → Load… → LA Electro.
 

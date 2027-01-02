@@ -698,7 +698,7 @@ impl Song {
         let o = &mut self.options;
         if trig && !o.trig.on {
             o.trig_before = Some(o.trig.clone());
-            o.trig = TrigOptions { on: true, level: 1.0, tone: 0.0, ..o.trig.clone() };
+            o.trig = TrigOptions { on: true, level: 0.5, tone: 0.0, ..o.trig.clone() };
         } else if !trig {
             if let Some(before) = o.trig_before.take() {
                 o.trig = before;
@@ -1750,7 +1750,7 @@ mod tests {
         assert_eq!(s.patterns[0].name, "Freeway Funk");
         assert_eq!(s.tempo, 126.0);
         assert_eq!(s.kits[0].name, "Electro Boom");
-        assert_eq!(s.patterns.iter().filter(|p| p.tempo.is_some()).count(), 19);
+        assert_eq!(s.patterns.iter().filter(|p| p.tempo.is_some()).count(), 20);
         let mut e = Engine::new(s, 48_000.0);
         e.start();
         let (mut l, mut r) = (vec![0.0; 48_000], vec![0.0; 48_000]);
